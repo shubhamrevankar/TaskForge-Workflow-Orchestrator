@@ -57,7 +57,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
       - run: docker compose --profile observability config --quiet
       - run: helm lint deploy/helm/taskforge
       - run: helm template taskforge deploy/helm/taskforge > /tmp/taskforge.yaml
