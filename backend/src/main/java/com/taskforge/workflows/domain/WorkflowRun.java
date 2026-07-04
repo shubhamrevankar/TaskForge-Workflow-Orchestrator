@@ -79,4 +79,10 @@ public class WorkflowRun {
         completedAt = now;
         updatedAt = now;
     }
+
+    public void resume(Instant now) {
+        status = WorkflowRunStatus.RUNNING;
+        completedAt = null;
+        updatedAt = now;
+    }
 }

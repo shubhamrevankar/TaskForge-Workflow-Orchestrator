@@ -54,7 +54,11 @@ public class HttpStepExecutor implements StepExecutor {
                 return StepExecutionResult.failure("HTTP response exceeded configured size limit");
             }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                return StepExecutionResult.failure("HTTP status " + response.statusCode());
+                boolean retryable = response.statusCode() >= 500
+                        || response.statusCode() == 408 || response.statusCode() == 429;
+                return retryable
+                        ? StepExecutionResult.failure("HTTP status " + response.statusCode())
+                        : StepExecutionResult.permanentFailure("HTTP status " + response.statusCode());
             }
             if (response.body().length == 0) {
                 return StepExecutionResult.success(objectMapper.createObjectNode());

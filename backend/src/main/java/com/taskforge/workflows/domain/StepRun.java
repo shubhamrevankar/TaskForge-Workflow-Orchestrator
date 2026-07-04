@@ -94,6 +94,29 @@ public class StepRun {
         clearLease();
     }
 
+    public void markRetryScheduled(String error, Instant retryAt, Instant now) {
+        status = StepRunStatus.RETRY_SCHEDULED;
+        errorMessage = error;
+        nextRetryAt = retryAt;
+        updatedAt = now;
+        clearLease();
+    }
+
+    public void markQueued(Instant now) {
+        status = StepRunStatus.QUEUED;
+        availableAt = now.minusSeconds(1);
+        nextRetryAt = null;
+        updatedAt = now;
+    }
+
+    public void markDeadLettered(String error, Instant now) {
+        status = StepRunStatus.DEAD_LETTERED;
+        errorMessage = error;
+        completedAt = now;
+        updatedAt = now;
+        clearLease();
+    }
+
     public void cancel(Instant now) {
         status = StepRunStatus.CANCELLED;
         completedAt = now;

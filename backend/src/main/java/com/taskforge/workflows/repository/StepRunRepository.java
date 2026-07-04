@@ -6,8 +6,20 @@ import java.util.UUID;
 import java.util.Collection;
 import com.taskforge.workflows.domain.enums.StepRunStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import java.time.Instant;
 
 public interface StepRunRepository extends JpaRepository<StepRun, UUID> {
     List<StepRun> findAllByWorkflowRunIdOrderByCreatedAtAsc(UUID workflowRunId);
     List<StepRun> findAllByWorkflowRunIdAndStatusIn(UUID workflowRunId, Collection<StepRunStatus> statuses);
+
+    @Query(value = """
+            SELECT * FROM step_runs
+            WHERE status = 'RETRY_SCHEDULED' AND next_retry_at <= :now
+            ORDER BY next_retry_at, id
+            FOR UPDATE SKIP LOCKED
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<StepRun> lockDueRetries(@Param("now") Instant now, @Param("limit") int limit);
 }

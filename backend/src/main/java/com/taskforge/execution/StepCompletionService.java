@@ -15,6 +15,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.taskforge.outbox.OutboxService;
 import com.taskforge.queue.TaskMessage;
+import com.taskforge.deadletter.DeadLetterService;
+import com.taskforge.workflows.domain.enums.BackoffType;
+import com.taskforge.workflows.domain.value.RetryPolicy;
+import com.taskforge.workflows.service.RetryPolicyService;
 
 @Service
 public class StepCompletionService {
@@ -24,16 +28,21 @@ public class StepCompletionService {
     private final WorkflowEventRepository eventRepository;
     private final Clock clock;
     private final OutboxService outboxService;
+    private final RetryPolicyService retryPolicyService;
+    private final DeadLetterService deadLetterService;
 
     public StepCompletionService(StepRunRepository stepRepository, WorkflowRunRepository runRepository,
             StepDefinitionRepository definitionRepository, WorkflowEventRepository eventRepository, Clock clock,
-            OutboxService outboxService) {
+            OutboxService outboxService, RetryPolicyService retryPolicyService,
+            DeadLetterService deadLetterService) {
         this.stepRepository = stepRepository;
         this.runRepository = runRepository;
         this.definitionRepository = definitionRepository;
         this.eventRepository = eventRepository;
         this.clock = clock;
         this.outboxService = outboxService;
+        this.retryPolicyService = retryPolicyService;
+        this.deadLetterService = deadLetterService;
     }
 
     @Transactional
@@ -46,10 +55,21 @@ public class StepCompletionService {
         WorkflowStepDefinition definition = definitionRepository.findById(prepared.stepDefinitionId()).orElseThrow();
         Instant now = Instant.now(clock);
         if (!result.success()) {
-            step.markFailed(result.errorMessage(), now);
+            RetryPolicy policy = retryPolicy(definition);
+            if (retryPolicyService.shouldRetry(step.getAttemptCount(), policy, result.retryable())) {
+                Instant retryAt = retryPolicyService.calculateNextRetryAt(now, step.getAttemptCount(), policy);
+                step.markRetryScheduled(result.errorMessage(), retryAt, now);
+                eventRepository.save(WorkflowEvent.create(run.getId(), step.getId(), "STEP_RETRY_SCHEDULED",
+                        "Step " + step.getStepKey() + " retry scheduled at " + retryAt, null, now));
+                return true;
+            }
+            step.markDeadLettered(result.errorMessage(), now);
             run.markFailed(now);
-            eventRepository.save(WorkflowEvent.create(run.getId(), step.getId(), "STEP_FAILED",
-                    "Step " + step.getStepKey() + " failed: " + result.errorMessage(), null, now));
+            deadLetterService.create(run.getProjectId(), run.getId(), step.getId(),
+                    result.retryable() ? "RETRIES_EXHAUSTED" : "PERMANENT_FAILURE",
+                    result.errorMessage(), now);
+            eventRepository.save(WorkflowEvent.create(run.getId(), step.getId(), "STEP_DEAD_LETTERED",
+                    "Step " + step.getStepKey() + " dead-lettered: " + result.errorMessage(), null, now));
             eventRepository.save(WorkflowEvent.create(run.getId(), null, "WORKFLOW_FAILED",
                     "Workflow failed at step " + step.getStepKey(), null, now));
             return true;
@@ -75,5 +95,12 @@ public class StepCompletionService {
                 "Step " + nextRun.getStepKey() + " queued", null, now));
         outboxService.enqueueStep(new TaskMessage(nextRun.getId(), run.getId()));
         return true;
+    }
+
+    private RetryPolicy retryPolicy(WorkflowStepDefinition definition) {
+        var json = definition.getRetryPolicyJson();
+        return new RetryPolicy(json.get("maxAttempts").intValue(),
+                BackoffType.valueOf(json.get("backoffType").stringValue()),
+                json.get("initialDelaySeconds").intValue(), json.get("maxDelaySeconds").intValue());
     }
 }

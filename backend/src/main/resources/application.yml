@@ -54,3 +54,6 @@ taskforge:
   outbox:
     publisher-enabled: ${TASKFORGE_OUTBOX_PUBLISHER_ENABLED:false}
     batch-size: ${TASKFORGE_OUTBOX_BATCH_SIZE:50}
+  retry:
+    scheduler-enabled: ${TASKFORGE_RETRY_SCHEDULER_ENABLED:false}
+    batch-size: ${TASKFORGE_RETRY_BATCH_SIZE:50}
