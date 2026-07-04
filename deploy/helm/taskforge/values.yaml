@@ -1,6 +1,6 @@
 image:
-  backend: { repository: taskforge-backend, tag: "1.1.0", pullPolicy: IfNotPresent }
-  frontend: { repository: taskforge-frontend, tag: "1.1.0", pullPolicy: IfNotPresent }
+  backend: { repository: taskforge-backend, tag: "2.0.0", pullPolicy: IfNotPresent }
+  frontend: { repository: taskforge-frontend, tag: "2.0.0", pullPolicy: IfNotPresent }
 replicas: { api: 2, worker: 2, frontend: 2 }
 database:
   url: jdbc:postgresql://postgres.example:5432/taskforge

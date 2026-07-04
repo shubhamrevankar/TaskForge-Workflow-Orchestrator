@@ -2,7 +2,7 @@
 
 TaskForge is a durable workflow orchestration platform. It accepts versioned workflow definitions, starts runs idempotently, executes HTTP, delay, and manual-approval steps, and preserves enough state to retry or recover work after process and queue failures.
 
-The v1 contract is deliberately narrow: workflows are linear and use PostgreSQL as the source of truth while Redis Streams is an at-least-once delivery accelerator. The [post-v1 roadmap](IMPLEMENTATION_PLAN.md#post-v1-roadmap--every-item-from-section-29) evolves this foundation into DAGs, schedules, Kubernetes deployment, visual editing, tenancy/billing, and OIDC/RBAC.
+TaskForge 2 supports validated DAGs, parallel `ALL_SUCCESS` joins, schedules, Kubernetes deployment, visual editing, organization usage accounting, and optional OIDC/RBAC. PostgreSQL remains the source of truth while Redis Streams is an at-least-once delivery accelerator.
 
 ## Features
 
@@ -116,7 +116,7 @@ The load suite lives in [load/k6-trigger.js](load/k6-trigger.js). It defaults to
 ## Operational constraints
 
 - Delivery is at least once. HTTP consumers need idempotency support.
-- v1 definitions are linear, not arbitrary DAGs.
+- DAGs have one root and currently support only the explicit `ALL_SUCCESS` join policy.
 - API keys are bearer credentials; rotate and scope them per project.
 - Inputs and outputs are stored for orchestration/debugging and must not contain secrets.
 - Redis loss delays delivery but does not delete committed workflow state; reconciliation republishes missing work.
@@ -132,6 +132,8 @@ See [operations.md](docs/operations.md) for recovery, troubleshooting, metrics, 
 - [docs/api.md](docs/api.md) — HTTP API reference and examples
 - [docs/demo.md](docs/demo.md) — reproducible demos
 - [docs/testing.md](docs/testing.md) — verification strategy
+- [docs/delivery-guarantees.md](docs/delivery-guarantees.md) — exact database boundaries and at-least-once networking
+- [docs/migration-v2.md](docs/migration-v2.md) — v1 compatibility and rollout
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development workflow
 - [SECURITY.md](SECURITY.md) — vulnerability reporting and secret handling
 
