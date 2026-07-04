@@ -1,35 +1,3 @@
 "use client";
-
-import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
-import { api, ApiError } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
-
-const sample = `{
-  "key": "order_fulfillment",
-  "name": "Order Fulfillment",
-  "description": "Validate and fulfill a customer order",
-  "startStep": "validate_order",
-  "steps": [
-    {
-      "key": "validate_order",
-      "name": "Validate Order",
-      "type": "HTTP",
-      "nextStep": "send_confirmation",
-      "config": { "method": "POST", "url": "http://mock-service:8081/orders/validate" },
-      "retryPolicy": { "maxAttempts": 3, "backoffType": "EXPONENTIAL", "initialDelaySeconds": 5, "maxDelaySeconds": 60 },
-      "timeoutSeconds": 30
-    },
-    {
-      "key": "send_confirmation",
-      "name": "Send Confirmation",
-      "type": "HTTP",
-      "nextStep": null,
-      "config": { "method": "POST", "url": "http://mock-service:8081/email/send" },
-      "retryPolicy": { "maxAttempts": 3, "backoffType": "FIXED", "initialDelaySeconds": 10, "maxDelaySeconds": 10 },
-      "timeoutSeconds": 30
-    }
-  ]
-}`;
-
-export default function NewWorkflowPage(){const{credentials}=useAuth();const router=useRouter();const[text,setText]=useState(sample);const[error,setError]=useState("");const[busy,setBusy]=useState(false);async function submit(e:FormEvent){e.preventDefault();if(!credentials)return;setError("");setBusy(true);try{const value=JSON.parse(text);const workflow=await api.createWorkflow(credentials,value);router.push(`/workflows/${workflow.key}`)}catch(cause){if(cause instanceof SyntaxError)setError(`Invalid JSON: ${cause.message}`);else if(cause instanceof ApiError)setError([cause.message,...(cause.problem?.violations?.map(v=>`${v.field}: ${v.message}`)??[])].join(" · "));else setError("Unable to create workflow")}finally{setBusy(false)}}return <main className="page"><header className="page-head"><div><p className="eyebrow">Authoring</p><h1>New workflow</h1><p>The server validates topology, configuration, retry policy, and secrets.</p></div></header><form className="panel form-panel stack" onSubmit={submit}><label>Workflow definition<textarea value={text} onChange={e=>setText(e.target.value)} spellCheck={false} aria-describedby="definition-help"/></label><p id="definition-help" className="muted">v1 accepts one finite linear path. Active versions are immutable.</p>{error&&<p className="error" role="alert">{error}</p>}<div className="row-actions"><button className="primary" disabled={busy}>{busy?"Validating…":"Validate and create"}</button><button type="button" className="secondary" onClick={()=>setText(sample)}>Restore example</button></div></form></main>}
+import{FormEvent,useEffect,useState}from"react";import{useRouter}from"next/navigation";import{api,ApiError}from"@/lib/api";import{useAuth}from"@/lib/auth";import{emptyGraph,GraphDefinition,normalizeGraph,validateGraph}from"@/lib/workflowGraph";import{WorkflowGraphEditor}from"@/components/WorkflowGraphEditor";
+export default function NewWorkflowPage(){const{credentials}=useAuth(),router=useRouter();const[graph,setGraph]=useState<GraphDefinition>(emptyGraph),[raw,setRaw]=useState(JSON.stringify(emptyGraph,null,2)),[rawMode,setRawMode]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false);useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty)e.preventDefault()};addEventListener("beforeunload",warn);return()=>removeEventListener("beforeunload",warn)},[dirty]);function update(v:GraphDefinition){setGraph(v);setRaw(JSON.stringify(v,null,2));setDirty(true)}async function submit(e:FormEvent){e.preventDefault();if(!credentials)return;setBusy(true);setError("");try{const value=rawMode?normalizeGraph(JSON.parse(raw)):graph,errors=validateGraph(value);if(errors.length)throw new Error(errors.join(" · "));const workflow=await api.createWorkflow(credentials,value);setDirty(false);router.push(`/workflows/${workflow.key}`)}catch(c){setError(c instanceof ApiError?c.message:c instanceof Error?c.message:"Unable to create workflow")}finally{setBusy(false)}}return <main className="page"><header className="page-head"><div><p className="eyebrow">DAG authoring</p><h1>New workflow</h1><p>Server validation remains authoritative.</p></div><button type="button" className="secondary" onClick={()=>setRawMode(!rawMode)}>{rawMode?"Visual editor":"JSON import / export"}</button></header><form className="stack" onSubmit={submit}>{rawMode?<section className="panel form-panel"><label>Workflow definition<textarea value={raw} onChange={e=>{setRaw(e.target.value);setDirty(true)}}/></label><button type="button" className="secondary" onClick={()=>{try{update(normalizeGraph(JSON.parse(raw)));setRawMode(false)}catch(c){setError(c instanceof Error?c.message:"Invalid JSON")}}}>Import into editor</button></section>:<><section className="panel form-panel form-grid"><label>Name<input value={graph.name} onChange={e=>update({...graph,name:e.target.value})}/></label><label>Key<input value={graph.key} onChange={e=>update({...graph,key:e.target.value})}/></label><label>Start node<select value={graph.startStep} onChange={e=>update({...graph,startStep:e.target.value})}>{graph.steps.map(s=><option key={s.key}>{s.key}</option>)}</select></label></section><WorkflowGraphEditor value={graph} onChange={update}/></>}{error&&<p className="error" role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy?"Validating…":"Validate and activate"}</button></form></main>}
