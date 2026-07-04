@@ -61,3 +61,5 @@ taskforge:
     scheduler-enabled: ${TASKFORGE_RECOVERY_SCHEDULER_ENABLED:false}
     batch-size: ${TASKFORGE_RECOVERY_BATCH_SIZE:50}
     reconciliation-batch-size: ${TASKFORGE_RECONCILIATION_BATCH_SIZE:50}
+  security:
+    allowed-origins: ${TASKFORGE_ALLOWED_ORIGINS:http://localhost:3000}
