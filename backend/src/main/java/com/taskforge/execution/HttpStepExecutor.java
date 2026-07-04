@@ -47,6 +47,7 @@ public class HttpStepExecutor implements StepExecutor {
                     .timeout(Duration.ofSeconds(context.timeoutSeconds()))
                     .header("Content-Type", "application/json")
                     .header("Idempotency-Key", context.stepRunId().toString())
+                    .header("X-TaskForge-Operation-Key", context.stepRunId().toString())
                     .method(method, body)
                     .build();
             HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
