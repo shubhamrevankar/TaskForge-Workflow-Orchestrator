@@ -1,0 +1,3 @@
+# ADR 0005: Organization tenancy and usage ledger
+
+Projects belong to exactly one organization. Existing projects are backfilled to a legacy organization; v1 project bootstrap creates a personal organization. Authorization continues to require the project credential, so resource IDs cannot cross project boundaries. Usage is append-only and derived transactionally by a database trigger from durable workflow-run creation, with a unique source key making replay/reconciliation idempotent. Invoice previews are estimates produced from ledger units; payment providers remain behind a future adapter and card data is never accepted. Quotas are explicit organization records and will be enforced at mutation boundaries before paid plans are enabled.
