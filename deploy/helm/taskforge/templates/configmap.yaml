@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: {{ .Release.Name }}-taskforge }
+data:
+  TASKFORGE_DATABASE_URL: {{ .Values.database.url | quote }}
+  TASKFORGE_REDIS_HOST: {{ .Values.redis.host | quote }}
+  TASKFORGE_REDIS_PORT: {{ .Values.redis.port | quote }}

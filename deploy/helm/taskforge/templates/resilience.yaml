@@ -1,0 +1,19 @@
+{{- range $component := list "api" "worker" "frontend" }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: {{ $.Release.Name }}-{{ $component }} }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app.kubernetes.io/instance: {{ $.Release.Name }}, app.kubernetes.io/component: {{ $component }} } }
+---
+{{- end }}
+{{- if .Values.autoscaling.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: {{ .Release.Name }}-worker }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ .Release.Name }}-worker }
+  minReplicas: {{ .Values.autoscaling.workerMin }}
+  maxReplicas: {{ .Values.autoscaling.workerMax }}
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: {{ .Values.autoscaling.cpuTarget }} } } }]
+{{- end }}

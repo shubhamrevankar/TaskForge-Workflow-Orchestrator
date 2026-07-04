@@ -1,0 +1,14 @@
+image:
+  backend: { repository: taskforge-backend, tag: "1.1.0", pullPolicy: IfNotPresent }
+  frontend: { repository: taskforge-frontend, tag: "1.1.0", pullPolicy: IfNotPresent }
+replicas: { api: 2, worker: 2, frontend: 2 }
+database:
+  url: jdbc:postgresql://postgres.example:5432/taskforge
+  existingSecret: taskforge-database
+redis: { host: redis.example, port: 6379 }
+ingress: { enabled: false, className: "", host: taskforge.example.com, tlsSecret: "" }
+resources:
+  backend: { requests: { cpu: 200m, memory: 512Mi }, limits: { cpu: "1", memory: 1Gi } }
+  frontend: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }
+autoscaling: { enabled: true, workerMin: 2, workerMax: 20, cpuTarget: 70 }
+networkPolicy: { enabled: true }
