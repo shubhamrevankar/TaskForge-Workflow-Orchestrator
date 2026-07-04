@@ -13,6 +13,8 @@ import java.time.Clock;
 import java.time.Instant;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.taskforge.outbox.OutboxService;
+import com.taskforge.queue.TaskMessage;
 
 @Service
 public class StepCompletionService {
@@ -21,14 +23,17 @@ public class StepCompletionService {
     private final StepDefinitionRepository definitionRepository;
     private final WorkflowEventRepository eventRepository;
     private final Clock clock;
+    private final OutboxService outboxService;
 
     public StepCompletionService(StepRunRepository stepRepository, WorkflowRunRepository runRepository,
-            StepDefinitionRepository definitionRepository, WorkflowEventRepository eventRepository, Clock clock) {
+            StepDefinitionRepository definitionRepository, WorkflowEventRepository eventRepository, Clock clock,
+            OutboxService outboxService) {
         this.stepRepository = stepRepository;
         this.runRepository = runRepository;
         this.definitionRepository = definitionRepository;
         this.eventRepository = eventRepository;
         this.clock = clock;
+        this.outboxService = outboxService;
     }
 
     @Transactional
@@ -68,6 +73,7 @@ public class StepCompletionService {
                 run.getId(), next.getId(), next.getStepKey(), maxAttempts, result.output(), now));
         eventRepository.save(WorkflowEvent.create(run.getId(), nextRun.getId(), "STEP_QUEUED",
                 "Step " + nextRun.getStepKey() + " queued", null, now));
+        outboxService.enqueueStep(new TaskMessage(nextRun.getId(), run.getId()));
         return true;
     }
 }

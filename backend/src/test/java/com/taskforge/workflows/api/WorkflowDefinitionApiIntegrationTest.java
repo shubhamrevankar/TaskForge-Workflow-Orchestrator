@@ -147,6 +147,10 @@ class WorkflowDefinitionApiIntegrationTest {
                     "SELECT count(*) FROM workflow_runs WHERE project_id = ? AND idempotency_key = ?",
                     Integer.class, bootstrap.projectId(), "order-1001");
             assertThat(runCount).isEqualTo(1);
+            Integer outboxCount = jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM outbox_messages WHERE payload_json ->> 'workflowRunId' = ?",
+                    Integer.class, runId.toString());
+            assertThat(outboxCount).isEqualTo(1);
         }
     }
 

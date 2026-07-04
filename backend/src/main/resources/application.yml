@@ -15,6 +15,10 @@ spring:
     enabled: true
   jackson:
     default-property-inclusion: non_null
+  data:
+    redis:
+      host: ${TASKFORGE_REDIS_HOST:localhost}
+      port: ${TASKFORGE_REDIS_PORT:6379}
 
 server:
   shutdown: graceful
@@ -41,3 +45,9 @@ taskforge:
   execution:
     lease-seconds: ${TASKFORGE_EXECUTION_LEASE_SECONDS:120}
     max-response-bytes: ${TASKFORGE_HTTP_MAX_RESPONSE_BYTES:1048576}
+  queue:
+    stream-key: ${TASKFORGE_QUEUE_STREAM:taskforge:step-tasks}
+    consumer-group: ${TASKFORGE_QUEUE_GROUP:taskforge-workers}
+  outbox:
+    publisher-enabled: ${TASKFORGE_OUTBOX_PUBLISHER_ENABLED:false}
+    batch-size: ${TASKFORGE_OUTBOX_BATCH_SIZE:50}

@@ -14,6 +14,8 @@ import com.taskforge.workflows.repository.WorkflowDefinitionRepository;
 import com.taskforge.workflows.repository.WorkflowEventRepository;
 import com.taskforge.workflows.repository.WorkflowRunRepository;
 import com.taskforge.workflows.repository.WorkflowVersionRepository;
+import com.taskforge.outbox.OutboxService;
+import com.taskforge.queue.TaskMessage;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -30,11 +32,12 @@ public class WorkflowTriggerTransaction {
     private final StepRunRepository stepRunRepository;
     private final WorkflowEventRepository eventRepository;
     private final Clock clock;
+    private final OutboxService outboxService;
 
     public WorkflowTriggerTransaction(WorkflowDefinitionRepository definitionRepository,
             WorkflowVersionRepository versionRepository, StepDefinitionRepository stepDefinitionRepository,
             WorkflowRunRepository runRepository, StepRunRepository stepRunRepository,
-            WorkflowEventRepository eventRepository, Clock clock) {
+            WorkflowEventRepository eventRepository, Clock clock, OutboxService outboxService) {
         this.definitionRepository = definitionRepository;
         this.versionRepository = versionRepository;
         this.stepDefinitionRepository = stepDefinitionRepository;
@@ -42,6 +45,7 @@ public class WorkflowTriggerTransaction {
         this.stepRunRepository = stepRunRepository;
         this.eventRepository = eventRepository;
         this.clock = clock;
+        this.outboxService = outboxService;
     }
 
     @Transactional
@@ -64,6 +68,7 @@ public class WorkflowTriggerTransaction {
                 "Workflow " + definition.getKey() + " started", null, now));
         eventRepository.save(WorkflowEvent.create(run.getId(), step.getId(), "STEP_QUEUED",
                 "Step " + step.getStepKey() + " queued", null, now));
+        outboxService.enqueueStep(new TaskMessage(step.getId(), run.getId()));
         runRepository.flush();
         eventRepository.flush();
         return run;
