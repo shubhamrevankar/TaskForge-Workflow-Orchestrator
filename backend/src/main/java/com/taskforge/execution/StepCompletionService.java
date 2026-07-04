@@ -54,6 +54,33 @@ public class StepCompletionService {
         }
         WorkflowStepDefinition definition = definitionRepository.findById(prepared.stepDefinitionId()).orElseThrow();
         Instant now = Instant.now(clock);
+        if (result.outcome() == StepExecutionResult.Outcome.WAITING_FOR_APPROVAL) {
+            step.markWaitingForApproval(now);
+            run.markWaiting(now);
+            eventRepository.save(WorkflowEvent.create(run.getId(), step.getId(), "APPROVAL_REQUESTED",
+                    "Step " + step.getStepKey() + " is waiting for approval", null, now));
+            eventRepository.save(WorkflowEvent.create(run.getId(), null, "WORKFLOW_WAITING",
+                    "Workflow is waiting for manual approval", null, now));
+            return true;
+        }
+        if (result.outcome() == StepExecutionResult.Outcome.DELAY) {
+            step.markSucceeded(step.getInputJson(), now);
+            WorkflowStepDefinition next = definitionRepository
+                    .findByWorkflowVersionIdAndStepKey(run.getWorkflowVersionId(), definition.getNextStepKey())
+                    .orElseThrow();
+            int maxAttempts = next.getRetryPolicyJson().get("maxAttempts").intValue();
+            Instant dueAt = now.plusSeconds(result.delaySeconds());
+            StepRun delayed = stepRepository.save(StepRun.schedule(run.getId(), next.getId(), next.getStepKey(),
+                    maxAttempts, step.getInputJson(), dueAt, now));
+            run.markWaiting(now);
+            eventRepository.save(WorkflowEvent.create(run.getId(), step.getId(), "DELAY_SCHEDULED",
+                    "Delay step completed; next step is due at " + dueAt, null, now));
+            eventRepository.save(WorkflowEvent.create(run.getId(), delayed.getId(), "STEP_DELAYED",
+                    "Step " + delayed.getStepKey() + " delayed until " + dueAt, null, now));
+            eventRepository.save(WorkflowEvent.create(run.getId(), null, "WORKFLOW_WAITING",
+                    "Workflow is waiting for delay", null, now));
+            return true;
+        }
         if (!result.success()) {
             RetryPolicy policy = retryPolicy(definition);
             if (retryPolicyService.shouldRetry(step.getAttemptCount(), policy, result.retryable())) {

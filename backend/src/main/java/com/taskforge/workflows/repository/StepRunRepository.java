@@ -8,6 +8,9 @@ import com.taskforge.workflows.domain.enums.StepRunStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import java.util.Optional;
 import java.time.Instant;
 
 public interface StepRunRepository extends JpaRepository<StepRun, UUID> {
@@ -31,4 +34,8 @@ public interface StepRunRepository extends JpaRepository<StepRun, UUID> {
             LIMIT :limit
             """, nativeQuery = true)
     List<StepRun> lockExpiredLeases(@Param("now") Instant now, @Param("limit") int limit);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from StepRun s where s.id = :id")
+    Optional<StepRun> findByIdForUpdate(@Param("id") UUID id);
 }

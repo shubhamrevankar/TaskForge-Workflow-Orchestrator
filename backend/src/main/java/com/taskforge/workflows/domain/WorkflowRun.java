@@ -85,4 +85,9 @@ public class WorkflowRun {
         completedAt = null;
         updatedAt = now;
     }
+
+    public void markWaiting(Instant now) {
+        status = WorkflowRunStatus.WAITING;
+        updatedAt = now;
+    }
 }

@@ -57,6 +57,15 @@ public class StepRun {
         return step;
     }
 
+    public static StepRun schedule(UUID runId, UUID definitionId, String stepKey,
+            int maxAttempts, JsonNode input, Instant dueAt, Instant now) {
+        StepRun step = queue(runId, definitionId, stepKey, maxAttempts, input, now);
+        step.status = StepRunStatus.RETRY_SCHEDULED;
+        step.availableAt = dueAt;
+        step.nextRetryAt = dueAt;
+        return step;
+    }
+
     public UUID getId() { return id; }
     public UUID getWorkflowRunId() { return workflowRunId; }
     public UUID getStepDefinitionId() { return stepDefinitionId; }
@@ -111,6 +120,12 @@ public class StepRun {
     }
 
     public void markRecovered(Instant now) { markQueued(now); }
+
+    public void markWaitingForApproval(Instant now) {
+        status = StepRunStatus.WAITING_FOR_APPROVAL;
+        updatedAt = now;
+        clearLease();
+    }
 
     public void markDeadLettered(String error, Instant now) {
         status = StepRunStatus.DEAD_LETTERED;

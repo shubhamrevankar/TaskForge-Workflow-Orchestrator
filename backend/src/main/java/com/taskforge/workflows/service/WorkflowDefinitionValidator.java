@@ -64,7 +64,10 @@ public class WorkflowDefinitionValidator {
         rejectSecrets(step.config(), step.key());
         switch (step.type()) {
             case HTTP -> validateHttp(step);
-            case DELAY -> requirePositiveInteger(step, "durationSeconds");
+            case DELAY -> {
+                requirePositiveInteger(step, "durationSeconds");
+                if (step.nextStep() == null) fail("Delay step " + step.key() + " must have a next step");
+            }
             case MANUAL_APPROVAL -> requireText(step, "approvalRole");
         }
     }
