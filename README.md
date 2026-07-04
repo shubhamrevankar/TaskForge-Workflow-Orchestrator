@@ -66,6 +66,15 @@ make up
 make smoke
 ```
 
+If Docker Hub is unreachable but the PostgreSQL/Redis development images are already cached, use the native launcher (Java 21 and Node 22 required):
+
+```bash
+make native-up
+make native-demo
+```
+
+The native dashboard runs at <http://localhost:3100>. Stop it with `make native-down`.
+
 Open the dashboard at <http://localhost:3000>. `make smoke` prints a project ID and the only plaintext copy of its bootstrap API key; enter both in the dashboard connection panel. To include monitoring, use `make observability`, then open Prometheus at <http://localhost:9090> or Grafana at <http://localhost:3001> (`admin` / `taskforge`).
 
 ```bash

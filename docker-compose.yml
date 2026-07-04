@@ -1,6 +1,8 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    # pgvector is PostgreSQL 16 plus an unused extension; this tag is also used by
+    # integration tests and is commonly available in the local development cache.
+    image: pgvector/pgvector:0.8.1-pg16
     environment:
       POSTGRES_DB: taskforge
       POSTGRES_USER: taskforge

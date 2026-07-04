@@ -1,6 +1,6 @@
 SHELL := /bin/sh
 
-.PHONY: up observability down reset smoke demo-success demo-retry demo-dead-letter demo-recovery check check-backend check-frontend check-mock e2e load compose-validate
+.PHONY: up observability down reset native-up native-down native-demo smoke demo-success demo-retry demo-dead-letter demo-recovery check check-backend check-frontend check-mock e2e load compose-validate
 
 up:
 	docker compose up --build -d
@@ -13,6 +13,15 @@ down:
 
 reset:
 	docker compose --profile observability down --volumes --remove-orphans
+
+native-up:
+	./scripts/native-demo.sh up
+
+native-down:
+	./scripts/native-demo.sh down
+
+native-demo:
+	TASKFORGE_WORKFLOW_MOCK_URL=http://localhost:8081 ./scripts/demo.sh success
 
 smoke:
 	./scripts/demo.sh success
