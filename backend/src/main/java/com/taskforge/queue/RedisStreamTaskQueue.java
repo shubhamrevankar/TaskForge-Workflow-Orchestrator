@@ -10,6 +10,8 @@ import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.connection.stream.ReadOffset;
 import org.springframework.data.redis.connection.stream.RecordId;
+import org.springframework.data.redis.connection.stream.PendingMessages;
+import org.springframework.data.domain.Range;
 import org.springframework.data.redis.connection.stream.StreamOffset;
 import org.springframework.data.redis.connection.stream.StreamReadOptions;
 import org.springframework.data.redis.connection.stream.StreamRecords;
@@ -52,7 +54,22 @@ public class RedisStreamTaskQueue implements TaskQueue {
                 StreamReadOptions.empty().count(1).block(blockTimeout),
                 StreamOffset.create(streamKey, ReadOffset.lastConsumed()));
         if (records == null || records.isEmpty()) return Optional.empty();
-        MapRecord<String, Object, Object> record = records.getFirst();
+        return Optional.of(parse(records.getFirst()));
+    }
+
+    @Override
+    public Optional<ReceivedTaskMessage> claimStale(String workerName, Duration minimumIdleTime) {
+        ensureGroup();
+        PendingMessages pending = redisTemplate.opsForStream().pending(
+                streamKey, consumerGroup, Range.unbounded(), 1, minimumIdleTime);
+        if (pending.isEmpty()) return Optional.empty();
+        List<MapRecord<String, Object, Object>> claimed = redisTemplate.opsForStream().claim(
+                streamKey, consumerGroup, workerName, minimumIdleTime, pending.get(0).getId());
+        if (claimed == null || claimed.isEmpty()) return Optional.empty();
+        return Optional.of(parse(claimed.getFirst()));
+    }
+
+    private ReceivedTaskMessage parse(MapRecord<String, Object, Object> record) {
         Map<Object, Object> values = record.getValue();
         try {
             int version = Integer.parseInt(String.valueOf(values.get("version")));
@@ -61,9 +78,9 @@ public class RedisStreamTaskQueue implements TaskQueue {
                     java.util.UUID.fromString(String.valueOf(values.get("stepRunId"))),
                     java.util.UUID.fromString(String.valueOf(values.get("workflowRunId"))),
                     version);
-            return Optional.of(new ReceivedTaskMessage(record.getId().getValue(), message));
+            return new ReceivedTaskMessage(record.getId().getValue(), message);
         } catch (RuntimeException exception) {
-            throw new IllegalArgumentException("Malformed task message " + record.getId().getValue(), exception);
+            throw new MalformedTaskMessageException(record.getId().getValue(), exception);
         }
     }
 

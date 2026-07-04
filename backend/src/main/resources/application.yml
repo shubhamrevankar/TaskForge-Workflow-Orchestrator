@@ -48,6 +48,9 @@ taskforge:
   queue:
     stream-key: ${TASKFORGE_QUEUE_STREAM:taskforge:step-tasks}
     consumer-group: ${TASKFORGE_QUEUE_GROUP:taskforge-workers}
+    worker-enabled: ${TASKFORGE_REDIS_WORKER_ENABLED:false}
+    poll-timeout-ms: ${TASKFORGE_REDIS_POLL_TIMEOUT_MS:1000}
+    pending-min-idle-ms: ${TASKFORGE_REDIS_PENDING_MIN_IDLE_MS:30000}
   outbox:
     publisher-enabled: ${TASKFORGE_OUTBOX_PUBLISHER_ENABLED:false}
     batch-size: ${TASKFORGE_OUTBOX_BATCH_SIZE:50}

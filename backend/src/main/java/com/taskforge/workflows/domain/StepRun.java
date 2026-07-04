@@ -49,7 +49,9 @@ public class StepRun {
         step.attemptCount = 0;
         step.maxAttempts = maxAttempts;
         step.inputJson = input;
-        step.availableAt = now;
+        // Immediate work is made slightly overdue so small app/database clock skew cannot
+        // cause a freshly delivered queue message to be acknowledged before it is leaseable.
+        step.availableAt = now.minusSeconds(1);
         step.createdAt = now;
         step.updatedAt = now;
         return step;

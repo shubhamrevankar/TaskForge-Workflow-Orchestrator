@@ -43,6 +43,7 @@ class OutboxRedisIntegrationTest {
         TaskQueue failingQueue = new TaskQueue() {
             @Override public String publish(TaskMessage ignored) { throw new IllegalStateException("Redis unavailable"); }
             @Override public Optional<ReceivedTaskMessage> poll(String workerName, Duration timeout) { return Optional.empty(); }
+            @Override public Optional<ReceivedTaskMessage> claimStale(String workerName, Duration timeout) { return Optional.empty(); }
             @Override public void acknowledge(String messageId) {}
         };
         OutboxPublisher failingPublisher = new OutboxPublisher(claims, results, failingQueue, objectMapper, 10);
