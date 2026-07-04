@@ -3,6 +3,7 @@ package com.taskforge.workflows.service;
 import tools.jackson.databind.JsonNode;
 import com.taskforge.common.exception.ValidationException;
 import com.taskforge.workflows.api.dto.CreateStepRequest;
+import com.taskforge.workflows.api.dto.CreateEdgeRequest;
 import com.taskforge.workflows.api.dto.CreateWorkflowRequest;
 import com.taskforge.workflows.api.dto.RetryPolicyRequest;
 import com.taskforge.workflows.domain.enums.StepType;
@@ -12,6 +13,9 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -25,6 +29,10 @@ public class WorkflowDefinitionValidator {
                 fail("Duplicate step key: " + step.key());
             }
             validateStep(step);
+        }
+        if (request.edges() != null && !request.edges().isEmpty()) {
+            validateGraph(request, byKey);
+            return;
         }
         if (!byKey.containsKey(request.startStep())) {
             fail("Start step does not exist: " + request.startStep());
@@ -54,6 +62,37 @@ public class WorkflowDefinitionValidator {
         if (terminals != 1) {
             fail("A v1 workflow must have exactly one terminal step");
         }
+    }
+
+    private void validateGraph(CreateWorkflowRequest request, Map<String, CreateStepRequest> byKey) {
+        Map<String, List<String>> outgoing = new HashMap<>();
+        Map<String, Integer> incoming = new HashMap<>();
+        byKey.keySet().forEach(key -> { outgoing.put(key, new ArrayList<>()); incoming.put(key, 0); });
+        Set<String> unique = new HashSet<>();
+        for (CreateEdgeRequest edge : request.edges()) {
+            if (!byKey.containsKey(edge.source()) || !byKey.containsKey(edge.target())) {
+                fail("Edge references a missing step: " + edge.source() + " -> " + edge.target());
+            }
+            if (!unique.add(edge.source() + "\u0000" + edge.target())) fail("Duplicate workflow edge");
+            outgoing.get(edge.source()).add(edge.target());
+            incoming.compute(edge.target(), (ignored, count) -> count + 1);
+        }
+        if (incoming.get(request.startStep()) != 0) fail("Start step must not have predecessors");
+        if (incoming.entrySet().stream().filter(entry -> entry.getValue() == 0).count() != 1) {
+            fail("A DAG must have exactly one root");
+        }
+        Map<String, Integer> remaining = new HashMap<>(incoming);
+        ArrayDeque<String> ready = new ArrayDeque<>();
+        remaining.forEach((key, count) -> { if (count == 0) ready.add(key); });
+        int visited = 0;
+        while (!ready.isEmpty()) {
+            String source = ready.remove(); visited++;
+            for (String target : outgoing.get(source)) {
+                int count = remaining.compute(target, (ignored, value) -> value - 1);
+                if (count == 0) ready.add(target);
+            }
+        }
+        if (visited != byKey.size()) fail("Workflow graph is cyclic or disconnected");
     }
 
     private void validateStep(CreateStepRequest step) {

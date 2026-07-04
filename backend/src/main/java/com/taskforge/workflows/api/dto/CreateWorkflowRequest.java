@@ -12,4 +12,10 @@ public record CreateWorkflowRequest(
         @NotBlank @Size(max = 200) String name,
         @Size(max = 2000) String description,
         @NotBlank @Size(max = 120) String startStep,
-        @NotEmpty @Size(max = 200) List<@Valid CreateStepRequest> steps) {}
+        @NotEmpty @Size(max = 200) List<@Valid CreateStepRequest> steps,
+        @Size(max = 1000) List<@Valid CreateEdgeRequest> edges) {
+    public CreateWorkflowRequest(String key, String name, String description, String startStep,
+            List<CreateStepRequest> steps) {
+        this(key, name, description, startStep, steps, null);
+    }
+}

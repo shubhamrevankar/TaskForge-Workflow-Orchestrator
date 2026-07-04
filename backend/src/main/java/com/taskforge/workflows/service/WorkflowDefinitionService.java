@@ -8,11 +8,13 @@ import com.taskforge.workflows.api.dto.CreateStepRequest;
 import com.taskforge.workflows.api.dto.CreateWorkflowRequest;
 import com.taskforge.workflows.api.dto.WorkflowResponse;
 import com.taskforge.workflows.domain.WorkflowDefinition;
+import com.taskforge.workflows.domain.WorkflowEdge;
 import com.taskforge.workflows.domain.WorkflowStepDefinition;
 import com.taskforge.workflows.domain.WorkflowVersion;
 import com.taskforge.workflows.domain.enums.WorkflowVersionStatus;
 import com.taskforge.workflows.repository.StepDefinitionRepository;
 import com.taskforge.workflows.repository.WorkflowDefinitionRepository;
+import com.taskforge.workflows.repository.WorkflowEdgeRepository;
 import com.taskforge.workflows.repository.WorkflowVersionRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -29,18 +31,21 @@ public class WorkflowDefinitionService {
     private final WorkflowVersionRepository versionRepository;
     private final StepDefinitionRepository stepRepository;
     private final WorkflowDefinitionValidator validator;
+    private final WorkflowEdgeRepository edgeRepository;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
     public WorkflowDefinitionService(ProjectRepository projectRepository,
             WorkflowDefinitionRepository definitionRepository, WorkflowVersionRepository versionRepository,
             StepDefinitionRepository stepRepository, WorkflowDefinitionValidator validator,
+            WorkflowEdgeRepository edgeRepository,
             ObjectMapper objectMapper, Clock clock) {
         this.projectRepository = projectRepository;
         this.definitionRepository = definitionRepository;
         this.versionRepository = versionRepository;
         this.stepRepository = stepRepository;
         this.validator = validator;
+        this.edgeRepository = edgeRepository;
         this.objectMapper = objectMapper;
         this.clock = clock;
     }
@@ -61,6 +66,14 @@ public class WorkflowDefinitionService {
                         step.timeoutSeconds(), now));
             }
             stepRepository.flush();
+            if (request.edges() != null && !request.edges().isEmpty()) {
+                request.edges().forEach(edge -> edgeRepository.save(
+                        new WorkflowEdge(version.getId(), edge.source(), edge.target(), now)));
+            } else {
+                request.steps().stream().filter(step -> step.nextStep() != null).forEach(step ->
+                        edgeRepository.save(new WorkflowEdge(version.getId(), step.key(), step.nextStep(), now)));
+            }
+            edgeRepository.flush();
             return WorkflowResponse.from(definition, version);
         } catch (DataIntegrityViolationException exception) {
             throw new ConflictException("Workflow key already exists in this project");

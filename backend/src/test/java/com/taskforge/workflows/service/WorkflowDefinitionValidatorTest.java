@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 import com.taskforge.common.exception.ValidationException;
 import com.taskforge.workflows.api.dto.CreateStepRequest;
+import com.taskforge.workflows.api.dto.CreateEdgeRequest;
 import com.taskforge.workflows.api.dto.CreateWorkflowRequest;
 import com.taskforge.workflows.api.dto.RetryPolicyRequest;
 import com.taskforge.workflows.domain.enums.BackoffType;
@@ -44,6 +45,21 @@ class WorkflowDefinitionValidatorTest {
                 objectMapper.readTree("{\"method\":\"POST\",\"url\":\"https://example.com\"}"),
                 new RetryPolicyRequest(3, BackoffType.FIXED, 10, 5), 30);
         assertInvalid(workflow(List.of(invalidRetry)), "maxDelaySeconds");
+    }
+
+    @Test
+    void validatesConnectedAcyclicGraphs() {
+        List<CreateStepRequest> steps = List.of(http("first", null), http("left", null),
+                http("right", null), http("join", null));
+        CreateWorkflowRequest diamond = new CreateWorkflowRequest("dag", "DAG", null, "first", steps,
+                List.of(new CreateEdgeRequest("first", "left"), new CreateEdgeRequest("first", "right"),
+                        new CreateEdgeRequest("left", "join"), new CreateEdgeRequest("right", "join")));
+        assertDoesNotThrow(() -> validator.validate(diamond));
+
+        CreateWorkflowRequest cyclic = new CreateWorkflowRequest("dag", "DAG", null, "first", steps,
+                List.of(new CreateEdgeRequest("first", "left"), new CreateEdgeRequest("left", "right"),
+                        new CreateEdgeRequest("right", "left"), new CreateEdgeRequest("right", "join")));
+        assertInvalid(cyclic, "cyclic or disconnected");
     }
 
     private CreateWorkflowRequest workflow(List<CreateStepRequest> steps) {
