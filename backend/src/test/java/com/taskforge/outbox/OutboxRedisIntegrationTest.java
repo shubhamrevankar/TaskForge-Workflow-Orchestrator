@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
+import com.taskforge.observability.MetricsService;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -29,6 +30,7 @@ class OutboxRedisIntegrationTest {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private StringRedisTemplate redisTemplate;
+    @Autowired private MetricsService metrics;
 
     @BeforeEach
     void clearState() {
@@ -46,14 +48,14 @@ class OutboxRedisIntegrationTest {
             @Override public Optional<ReceivedTaskMessage> claimStale(String workerName, Duration timeout) { return Optional.empty(); }
             @Override public void acknowledge(String messageId) {}
         };
-        OutboxPublisher failingPublisher = new OutboxPublisher(claims, results, failingQueue, objectMapper, 10);
+        OutboxPublisher failingPublisher = new OutboxPublisher(claims, results, failingQueue, objectMapper, 10, metrics);
         assertThat(failingPublisher.publishBatch()).isZero();
         OutboxMessage failed = repository.findById(message.getId()).orElseThrow();
         assertThat(failed.getStatus()).isEqualTo(OutboxStatus.PENDING);
         assertThat(failed.getAttempts()).isEqualTo(1);
 
         jdbcTemplate.update("UPDATE outbox_messages SET next_attempt_at = now() WHERE id = ?", message.getId());
-        OutboxPublisher publisher = new OutboxPublisher(claims, results, redisQueue, objectMapper, 10);
+        OutboxPublisher publisher = new OutboxPublisher(claims, results, redisQueue, objectMapper, 10, metrics);
         assertThat(publisher.publishBatch()).isEqualTo(1);
         assertThat(repository.findById(message.getId()).orElseThrow().getStatus())
                 .isEqualTo(OutboxStatus.PUBLISHED);

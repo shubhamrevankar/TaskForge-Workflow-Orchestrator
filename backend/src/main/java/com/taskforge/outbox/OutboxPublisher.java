@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
+import com.taskforge.observability.MetricsService;
 
 @Component
 @ConditionalOnProperty(name = "taskforge.outbox.publisher-enabled", havingValue = "true")
@@ -17,14 +18,17 @@ public class OutboxPublisher {
     private final TaskQueue queue;
     private final ObjectMapper objectMapper;
     private final int batchSize;
+    private final MetricsService metrics;
 
     public OutboxPublisher(OutboxClaimService claims, OutboxResultService results, TaskQueue queue,
-            ObjectMapper objectMapper, @Value("${taskforge.outbox.batch-size:50}") int batchSize) {
+            ObjectMapper objectMapper, @Value("${taskforge.outbox.batch-size:50}") int batchSize,
+            MetricsService metrics) {
         this.claims = claims;
         this.results = results;
         this.queue = queue;
         this.objectMapper = objectMapper;
         this.batchSize = batchSize;
+        this.metrics = metrics;
     }
 
     @Scheduled(fixedDelayString = "${taskforge.outbox.publish-delay-ms:500}")
@@ -42,6 +46,7 @@ public class OutboxPublisher {
                 results.published(message.getId());
                 published++;
             } catch (RuntimeException exception) {
+                metrics.outboxPublishFailed();
                 results.failed(message.getId());
             }
         }

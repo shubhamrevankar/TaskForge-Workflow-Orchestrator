@@ -16,6 +16,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.taskforge.observability.MetricsService;
 
 @Service
 public class LeaseRecoveryService {
@@ -26,11 +27,12 @@ public class LeaseRecoveryService {
     private final DeadLetterService deadLetterService;
     private final Clock clock;
     private final int batchSize;
+    private final MetricsService metrics;
 
     public LeaseRecoveryService(StepRunRepository stepRepository, WorkflowRunRepository runRepository,
             WorkflowEventRepository eventRepository, OutboxService outboxService,
             DeadLetterService deadLetterService, Clock clock,
-            @Value("${taskforge.recovery.batch-size:50}") int batchSize) {
+            @Value("${taskforge.recovery.batch-size:50}") int batchSize, MetricsService metrics) {
         this.stepRepository = stepRepository;
         this.runRepository = runRepository;
         this.eventRepository = eventRepository;
@@ -38,6 +40,7 @@ public class LeaseRecoveryService {
         this.deadLetterService = deadLetterService;
         this.clock = clock;
         this.batchSize = batchSize;
+        this.metrics = metrics;
     }
 
     @Transactional
@@ -55,6 +58,7 @@ public class LeaseRecoveryService {
                 eventRepository.save(WorkflowEvent.create(run.getId(), step.getId(), "STEP_RECOVERED",
                         "Expired lease recovered for step " + step.getStepKey(), null, now));
                 outboxService.enqueueStep(new TaskMessage(step.getId(), run.getId()));
+                metrics.stepRecovered();
             } else {
                 step.markDeadLettered("Worker lease expired after final attempt", now);
                 run.markFailed(now);

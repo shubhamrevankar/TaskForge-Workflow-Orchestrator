@@ -42,8 +42,21 @@ public class PostgresWorkflowWorker {
     public boolean pollOnce() {
         Optional<StepRunDao.Lease> lease = dao.tryLeaseNext(workerName, leaseDuration);
         if (lease.isEmpty()) return false;
-        Optional<PreparedStep> prepared = preparation.prepare(lease.get().stepRunId(), lease.get().leaseToken());
-        if (prepared.isEmpty()) return true;
+        executeLease(lease.get());
+        return true;
+    }
+
+    public boolean processStep(UUID stepRunId, UUID workflowRunId) {
+        Optional<StepRunDao.Lease> lease = dao.tryLeaseStep(
+                stepRunId, workflowRunId, workerName, leaseDuration);
+        if (lease.isEmpty()) return false;
+        executeLease(lease.get());
+        return true;
+    }
+
+    private void executeLease(StepRunDao.Lease lease) {
+        Optional<PreparedStep> prepared = preparation.prepare(lease.stepRunId(), lease.leaseToken());
+        if (prepared.isEmpty()) return;
         PreparedStep step = prepared.get();
         LeaseRenewalService.Renewal renewal = leaseRenewal.begin(
                 step.stepRunId(), step.leaseToken(), workerName, leaseDuration);
@@ -53,6 +66,5 @@ public class PostgresWorkflowWorker {
         } finally {
             renewal.close();
         }
-        return true;
     }
 }

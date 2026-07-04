@@ -19,6 +19,7 @@ import com.taskforge.deadletter.DeadLetterService;
 import com.taskforge.workflows.domain.enums.BackoffType;
 import com.taskforge.workflows.domain.value.RetryPolicy;
 import com.taskforge.workflows.service.RetryPolicyService;
+import com.taskforge.observability.MetricsService;
 
 @Service
 public class StepCompletionService {
@@ -30,11 +31,12 @@ public class StepCompletionService {
     private final OutboxService outboxService;
     private final RetryPolicyService retryPolicyService;
     private final DeadLetterService deadLetterService;
+    private final MetricsService metrics;
 
     public StepCompletionService(StepRunRepository stepRepository, WorkflowRunRepository runRepository,
             StepDefinitionRepository definitionRepository, WorkflowEventRepository eventRepository, Clock clock,
             OutboxService outboxService, RetryPolicyService retryPolicyService,
-            DeadLetterService deadLetterService) {
+            DeadLetterService deadLetterService, MetricsService metrics) {
         this.stepRepository = stepRepository;
         this.runRepository = runRepository;
         this.definitionRepository = definitionRepository;
@@ -43,6 +45,7 @@ public class StepCompletionService {
         this.outboxService = outboxService;
         this.retryPolicyService = retryPolicyService;
         this.deadLetterService = deadLetterService;
+        this.metrics = metrics;
     }
 
     @Transactional
@@ -88,6 +91,7 @@ public class StepCompletionService {
                 step.markRetryScheduled(result.errorMessage(), retryAt, now);
                 eventRepository.save(WorkflowEvent.create(run.getId(), step.getId(), "STEP_RETRY_SCHEDULED",
                         "Step " + step.getStepKey() + " retry scheduled at " + retryAt, null, now));
+                metrics.retryScheduled();
                 return true;
             }
             step.markDeadLettered(result.errorMessage(), now);
@@ -99,16 +103,20 @@ public class StepCompletionService {
                     "Step " + step.getStepKey() + " dead-lettered: " + result.errorMessage(), null, now));
             eventRepository.save(WorkflowEvent.create(run.getId(), null, "WORKFLOW_FAILED",
                     "Workflow failed at step " + step.getStepKey(), null, now));
+            metrics.stepFailed(step.getStartedAt(), now);
+            metrics.workflowFailed();
             return true;
         }
 
         step.markSucceeded(result.output(), now);
         eventRepository.save(WorkflowEvent.create(run.getId(), step.getId(), "STEP_SUCCEEDED",
                 "Step " + step.getStepKey() + " succeeded", null, now));
+        metrics.stepSucceeded(step.getStartedAt(), now);
         if (definition.getNextStepKey() == null) {
             run.markSucceeded(result.output(), now);
             eventRepository.save(WorkflowEvent.create(run.getId(), null, "WORKFLOW_SUCCEEDED",
                     "Workflow succeeded", null, now));
+            metrics.workflowSucceeded();
             return true;
         }
 

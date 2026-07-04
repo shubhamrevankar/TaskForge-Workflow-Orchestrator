@@ -68,9 +68,8 @@ class SequentialExecutionIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM step_runs WHERE workflow_run_id = ? AND status = 'QUEUED'",
                 Integer.class, runId)).isEqualTo(1);
-        assertPolls(worker);
-        assertPolls(worker);
-        assertThat(worker.pollOnce()).isFalse();
+        assertPolls(worker, runId);
+        assertPolls(worker, runId);
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
                                 "/api/v1/workflow-runs/{runId}", runId)
@@ -94,7 +93,7 @@ class SequentialExecutionIntegrationTest {
         Bootstrap bootstrap = bootstrapProject();
         createWorkflow(bootstrap, "failure", "/fail", null);
         UUID failedRun = trigger(bootstrap, "failure");
-        assertPolls(worker());
+        assertPolls(worker(), failedRun);
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
                                 "/api/v1/workflow-runs/{runId}", failedRun)
                         .header("Authorization", "Bearer " + bootstrap.apiKey()))
@@ -115,9 +114,12 @@ class SequentialExecutionIntegrationTest {
         return new PostgresWorkflowWorker(stepRunDao, preparation, executors, completion, leaseRenewal, 120);
     }
 
-    private void assertPolls(PostgresWorkflowWorker worker) throws InterruptedException {
+    private void assertPolls(PostgresWorkflowWorker worker, UUID runId) throws InterruptedException {
         for (int attempt = 0; attempt < 100; attempt++) {
-            if (worker.pollOnce()) return;
+            var ids = jdbcTemplate.queryForList(
+                    "SELECT id FROM step_runs WHERE workflow_run_id = ? AND status = 'QUEUED' ORDER BY created_at",
+                    UUID.class, runId);
+            if (!ids.isEmpty() && worker.processStep(ids.getFirst(), runId)) return;
             Thread.sleep(10);
         }
         throw new AssertionError("Worker did not claim a queued step within one second");

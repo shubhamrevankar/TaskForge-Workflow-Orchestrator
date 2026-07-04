@@ -27,12 +27,17 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus,metrics
   endpoint:
     health:
       probes:
         enabled: true
       show-details: never
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db,redis
 
 logging:
   pattern:
@@ -63,3 +68,6 @@ taskforge:
     reconciliation-batch-size: ${TASKFORGE_RECONCILIATION_BATCH_SIZE:50}
   security:
     allowed-origins: ${TASKFORGE_ALLOWED_ORIGINS:http://localhost:3000}
+  retention:
+    cleanup-enabled: ${TASKFORGE_RETENTION_CLEANUP_ENABLED:false}
+    published-outbox-days: ${TASKFORGE_OUTBOX_RETENTION_DAYS:7}

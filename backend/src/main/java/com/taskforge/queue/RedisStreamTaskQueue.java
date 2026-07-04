@@ -17,6 +17,7 @@ import org.springframework.data.redis.connection.stream.StreamReadOptions;
 import org.springframework.data.redis.connection.stream.StreamRecords;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
+import com.taskforge.observability.MetricsService;
 
 @Component
 public class RedisStreamTaskQueue implements TaskQueue {
@@ -24,13 +25,16 @@ public class RedisStreamTaskQueue implements TaskQueue {
     private final String streamKey;
     private final String consumerGroup;
     private volatile boolean groupReady;
+    private final MetricsService metrics;
 
     public RedisStreamTaskQueue(StringRedisTemplate redisTemplate,
             @Value("${taskforge.queue.stream-key:taskforge:step-tasks}") String streamKey,
-            @Value("${taskforge.queue.consumer-group:taskforge-workers}") String consumerGroup) {
+            @Value("${taskforge.queue.consumer-group:taskforge-workers}") String consumerGroup,
+            MetricsService metrics) {
         this.redisTemplate = redisTemplate;
         this.streamKey = streamKey;
         this.consumerGroup = consumerGroup;
+        this.metrics = metrics;
     }
 
     @Override
@@ -42,6 +46,7 @@ public class RedisStreamTaskQueue implements TaskQueue {
                         "stepRunId", message.stepRunId().toString(),
                         "workflowRunId", message.workflowRunId().toString())));
         if (id == null) throw new IllegalStateException("Redis did not return a stream record id");
+        metrics.queuePublished();
         return id.getValue();
     }
 

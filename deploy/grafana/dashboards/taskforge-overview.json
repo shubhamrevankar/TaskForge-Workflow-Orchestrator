@@ -1,0 +1,16 @@
+{
+  "title": "TaskForge Overview",
+  "uid": "taskforge-overview",
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    { "id": 1, "type": "stat", "title": "Active workflows", "gridPos": { "h": 6, "w": 6, "x": 0, "y": 0 }, "targets": [{ "expr": "taskforge_workflow_runs_active", "refId": "A" }] },
+    { "id": 2, "type": "stat", "title": "Pending outbox", "gridPos": { "h": 6, "w": 6, "x": 6, "y": 0 }, "targets": [{ "expr": "taskforge_outbox_pending", "refId": "A" }] },
+    { "id": 3, "type": "stat", "title": "Stale workers", "gridPos": { "h": 6, "w": 6, "x": 12, "y": 0 }, "targets": [{ "expr": "taskforge_worker_stale", "refId": "A" }] },
+    { "id": 4, "type": "stat", "title": "Dead letters", "gridPos": { "h": 6, "w": 6, "x": 18, "y": 0 }, "targets": [{ "expr": "taskforge_deadletter_active", "refId": "A" }] },
+    { "id": 5, "type": "timeseries", "title": "Step outcomes", "gridPos": { "h": 9, "w": 12, "x": 0, "y": 6 }, "targets": [{ "expr": "rate(taskforge_step_runs_succeeded_total[5m])", "legendFormat": "succeeded", "refId": "A" }, { "expr": "rate(taskforge_step_runs_failed_total[5m])", "legendFormat": "failed", "refId": "B" }] },
+    { "id": 6, "type": "timeseries", "title": "Step duration", "gridPos": { "h": 9, "w": 12, "x": 12, "y": 6 }, "targets": [{ "expr": "rate(taskforge_step_duration_seconds_sum[5m]) / rate(taskforge_step_duration_seconds_count[5m])", "legendFormat": "average", "refId": "A" }] }
+  ]
+}

@@ -64,8 +64,8 @@ class DelayApprovalIntegrationTest {
         Bootstrap bootstrap = bootstrap();
         createWorkflow(bootstrap, "approval_flow");
         UUID runId = trigger(bootstrap, "approval_flow");
-        poll(); // HTTP
-        poll(); // delay schedules the approval step without sleeping
+        poll(runId); // HTTP
+        poll(runId); // delay schedules the approval step without sleeping
 
         JsonNode waitingDelay = getRun(bootstrap, runId);
         assertThat(waitingDelay.get("status").stringValue()).isEqualTo("WAITING");
@@ -74,7 +74,7 @@ class DelayApprovalIntegrationTest {
         jdbcTemplate.update("UPDATE step_runs SET next_retry_at = now() - interval '1 second' WHERE id = ?",
                 UUID.fromString(approvalStep.get("id").stringValue()));
         assertThat(retrySchedule.requeueDue()).isEqualTo(1);
-        poll(); // manual step moves to WAITING_FOR_APPROVAL
+        poll(runId); // manual step moves to WAITING_FOR_APPROVAL
 
         JsonNode waitingApproval = getRun(bootstrap, runId);
         assertThat(waitingApproval.get("status").stringValue()).isEqualTo("WAITING");
@@ -85,7 +85,7 @@ class DelayApprovalIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"comment\":\"Approved in integration test\"}"))
                 .andExpect(status().isOk());
-        poll(); // final HTTP
+        poll(runId); // final HTTP
 
         JsonNode completed = getRun(bootstrap, runId);
         assertThat(completed.get("status").stringValue()).isEqualTo("SUCCEEDED");
@@ -103,13 +103,13 @@ class DelayApprovalIntegrationTest {
         Bootstrap bootstrap = bootstrap();
         createWorkflow(bootstrap, "rejected_flow");
         UUID runId = trigger(bootstrap, "rejected_flow");
-        poll();
-        poll();
+        poll(runId);
+        poll(runId);
         JsonNode delayed = getRun(bootstrap, runId).get("steps").get(2);
         jdbcTemplate.update("UPDATE step_runs SET next_retry_at = now() - interval '1 second' WHERE id = ?",
                 UUID.fromString(delayed.get("id").stringValue()));
         retrySchedule.requeueDue();
-        poll();
+        poll(runId);
         JsonNode approval = getRun(bootstrap, runId).get("steps").get(2);
         mockMvc.perform(post("/api/v1/step-runs/{id}/reject", approval.get("id").stringValue())
                         .header("Authorization", "Bearer " + bootstrap.apiKey())
@@ -168,11 +168,14 @@ class DelayApprovalIntegrationTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
     }
 
-    private void poll() throws InterruptedException {
+    private void poll(UUID runId) throws InterruptedException {
         PostgresWorkflowWorker worker = new PostgresWorkflowWorker(
                 dao, preparation, executors, completion, leaseRenewal, 120);
         for (int attempt = 0; attempt < 100; attempt++) {
-            if (worker.pollOnce()) return;
+            var ids = jdbcTemplate.queryForList(
+                    "SELECT id FROM step_runs WHERE workflow_run_id = ? AND status = 'QUEUED' ORDER BY created_at",
+                    UUID.class, runId);
+            if (!ids.isEmpty() && worker.processStep(ids.getFirst(), runId)) return;
             Thread.sleep(10);
         }
         throw new AssertionError("Worker did not claim expected step");

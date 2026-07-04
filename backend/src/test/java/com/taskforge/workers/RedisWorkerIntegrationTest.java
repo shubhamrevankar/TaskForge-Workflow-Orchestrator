@@ -36,6 +36,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.taskforge.observability.MetricsService;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -54,6 +55,7 @@ class RedisWorkerIntegrationTest {
     @Autowired private StepCompletionService completion;
     @Autowired private LeaseRenewalService leaseRenewal;
     @Autowired private WorkerRegistryService workerRegistry;
+    @Autowired private MetricsService metrics;
 
     private HttpServer server;
     private final AtomicInteger calls = new AtomicInteger();
@@ -79,7 +81,7 @@ class RedisWorkerIntegrationTest {
         createWorkflow(bootstrap, workflowKey, url);
         RunIds run = trigger(bootstrap, workflowKey);
 
-        OutboxPublisher publisher = new OutboxPublisher(claims, results, queue, objectMapper, 10);
+        OutboxPublisher publisher = new OutboxPublisher(claims, results, queue, objectMapper, 10, metrics);
         assertThat(publisher.publishBatch()).isEqualTo(1);
         ReceivedTaskMessage abandoned = queue.poll("dead-worker", Duration.ofSeconds(1)).orElseThrow();
         assertThat(abandoned.taskMessage().stepRunId()).isEqualTo(run.stepRunId());

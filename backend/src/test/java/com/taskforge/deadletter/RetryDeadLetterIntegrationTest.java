@@ -30,6 +30,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -45,6 +46,7 @@ class RetryDeadLetterIntegrationTest {
     @Autowired private StepCompletionService completion;
     @Autowired private RetryScheduleService retryScheduleService;
     @Autowired private LeaseRenewalService leaseRenewal;
+    @Autowired private JdbcTemplate jdbcTemplate;
 
     private HttpServer server;
     private final AtomicInteger calls = new AtomicInteger();
@@ -68,11 +70,11 @@ class RetryDeadLetterIntegrationTest {
         createWorkflow(bootstrap, "eventual", 3);
         UUID runId = trigger(bootstrap, "eventual");
 
-        poll();
+        poll(runId);
         assertThat(retryScheduleService.requeueDue()).isEqualTo(1);
-        poll();
+        poll(runId);
         assertThat(retryScheduleService.requeueDue()).isEqualTo(1);
-        poll();
+        poll(runId);
 
         JsonNode run = getRun(bootstrap, runId);
         assertThat(run.get("status").stringValue()).isEqualTo("SUCCEEDED");
@@ -88,9 +90,9 @@ class RetryDeadLetterIntegrationTest {
         Bootstrap bootstrap = bootstrap("dead");
         createWorkflow(bootstrap, "exhaust", 2);
         UUID runId = trigger(bootstrap, "exhaust");
-        poll();
+        poll(runId);
         assertThat(retryScheduleService.requeueDue()).isEqualTo(1);
-        poll();
+        poll(runId);
 
         JsonNode run = getRun(bootstrap, runId);
         assertThat(run.get("status").stringValue()).isEqualTo("FAILED");
@@ -104,7 +106,7 @@ class RetryDeadLetterIntegrationTest {
         mockMvc.perform(post("/api/v1/dead-letter-steps/{id}/replay", dead.get("id").stringValue())
                         .header("Authorization", "Bearer " + bootstrap.apiKey()))
                 .andExpect(status().isOk());
-        poll();
+        poll(runId);
         JsonNode replayed = getRun(bootstrap, runId);
         assertThat(replayed.get("status").stringValue()).isEqualTo("SUCCEEDED");
         assertThat(replayed.get("steps").size()).isEqualTo(2);
@@ -115,11 +117,14 @@ class RetryDeadLetterIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
-    private void poll() throws InterruptedException {
+    private void poll(UUID runId) throws InterruptedException {
         PostgresWorkflowWorker worker = new PostgresWorkflowWorker(
                 dao, preparation, executors, completion, leaseRenewal, 120);
         for (int attempt = 0; attempt < 50; attempt++) {
-            if (worker.pollOnce()) return;
+            var ids = jdbcTemplate.queryForList(
+                    "SELECT id FROM step_runs WHERE workflow_run_id = ? AND status = 'QUEUED' ORDER BY created_at",
+                    UUID.class, runId);
+            if (!ids.isEmpty() && worker.processStep(ids.getFirst(), runId)) return;
             Thread.sleep(10);
         }
         throw new AssertionError("No queued step was claimed");

@@ -16,6 +16,7 @@ import com.taskforge.workflows.repository.WorkflowRunRepository;
 import com.taskforge.workflows.repository.WorkflowVersionRepository;
 import com.taskforge.outbox.OutboxService;
 import com.taskforge.queue.TaskMessage;
+import com.taskforge.observability.MetricsService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -33,11 +34,13 @@ public class WorkflowTriggerTransaction {
     private final WorkflowEventRepository eventRepository;
     private final Clock clock;
     private final OutboxService outboxService;
+    private final MetricsService metrics;
 
     public WorkflowTriggerTransaction(WorkflowDefinitionRepository definitionRepository,
             WorkflowVersionRepository versionRepository, StepDefinitionRepository stepDefinitionRepository,
             WorkflowRunRepository runRepository, StepRunRepository stepRunRepository,
-            WorkflowEventRepository eventRepository, Clock clock, OutboxService outboxService) {
+            WorkflowEventRepository eventRepository, Clock clock, OutboxService outboxService,
+            MetricsService metrics) {
         this.definitionRepository = definitionRepository;
         this.versionRepository = versionRepository;
         this.stepDefinitionRepository = stepDefinitionRepository;
@@ -46,6 +49,7 @@ public class WorkflowTriggerTransaction {
         this.eventRepository = eventRepository;
         this.clock = clock;
         this.outboxService = outboxService;
+        this.metrics = metrics;
     }
 
     @Transactional
@@ -71,6 +75,7 @@ public class WorkflowTriggerTransaction {
         outboxService.enqueueStep(new TaskMessage(step.getId(), run.getId()));
         runRepository.flush();
         eventRepository.flush();
+        metrics.workflowStarted();
         return run;
     }
 }
