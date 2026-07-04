@@ -41,7 +41,7 @@ stateDiagram-v2
   QUEUED --> RUNNING
   RUNNING --> WAITING: delay / approval / retry
   WAITING --> RUNNING
-  RUNNING --> COMPLETED
+  RUNNING --> SUCCEEDED
   RUNNING --> FAILED: retries exhausted
   QUEUED --> CANCELLED
   RUNNING --> CANCELLED

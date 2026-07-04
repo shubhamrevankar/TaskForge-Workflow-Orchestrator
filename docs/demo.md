@@ -4,7 +4,7 @@ Start with `make up`. Scripts require `curl` and `jq`, create unique project/wor
 
 | Command | Expected evidence |
 |---|---|
-| `make demo-success` | HTTP step completes and run is `COMPLETED` |
+| `make demo-success` | HTTP step completes and run is `SUCCEEDED` |
 | `make demo-retry` | deterministic failures produce retry events before success |
 | `make demo-dead-letter` | attempts exhaust, DLQ is visible, simulator is repaired, replay completes |
 | `make demo-recovery` | worker is killed during a slow call, lease expires, worker restart completes run |

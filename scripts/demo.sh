@@ -4,6 +4,7 @@ set -eu
 MODE=${1:-success}
 API_URL=${TASKFORGE_API_URL:-http://localhost:8080/api/v1}
 MOCK_URL=${TASKFORGE_MOCK_URL:-http://localhost:8081}
+MOCK_EXECUTION_URL=${TASKFORGE_WORKFLOW_MOCK_URL:-http://mock-service:8081}
 TIMEOUT_SECONDS=${TASKFORGE_DEMO_TIMEOUT_SECONDS:-180}
 STAMP=$(date +%s)-$$
 PROJECT_KEY="demo_${MODE}_${STAMP}";
@@ -37,7 +38,7 @@ wait_for_status() {
     RUN=$(api GET "/workflow-runs/$RUN_ID")
     status=$(printf '%s' "$RUN" | jq -r .status)
     [ "$status" = "$expected" ] && return
-    case "$status" in FAILED|CANCELLED|COMPLETED) echo "Unexpected terminal state: $status (wanted $expected)" >&2; events; exit 1;; esac
+    case "$status" in FAILED|CANCELLED|SUCCEEDED|TIMED_OUT) echo "Unexpected terminal state: $status (wanted $expected)" >&2; events; exit 1;; esac
     [ "$(date +%s)" -lt "$end" ] || { echo "Timed out waiting for $expected; current=$status" >&2; events; exit 1; }
     sleep 1
   done
@@ -54,7 +55,7 @@ configure_mock() {
 create_workflow() {
   max_attempts=$1
   workflow_key="flow_${STAMP}"; workflow_key=$(printf '%s' "$workflow_key" | tr '-' '_')
-  body=$(jq -n --arg key "$workflow_key" --arg url 'http://mock-service:8081/payments/charge' --argjson attempts "$max_attempts" '
+  body=$(jq -n --arg key "$workflow_key" --arg url "$MOCK_EXECUTION_URL/payments/charge" --argjson attempts "$max_attempts" '
     {key:$key,name:"Demo workflow",description:"Generated deterministic demo",startStep:"charge",steps:[
       {key:"charge",name:"Charge",type:"HTTP",nextStep:null,config:{method:"POST",url:$url},
        retryPolicy:{maxAttempts:$attempts,backoffType:"FIXED",initialDelaySeconds:1,maxDelaySeconds:1},timeoutSeconds:30}]}' )
@@ -77,12 +78,12 @@ case "$MODE" in
   success)
     configure_mock payments.charge SUCCESS 0 0
     create_workflow 3
-    wait_for_status COMPLETED
+    wait_for_status SUCCEEDED
     ;;
   retry)
     configure_mock payments.charge FAIL_N_THEN_SUCCEED 2 0
     create_workflow 4
-    wait_for_status COMPLETED
+    wait_for_status SUCCEEDED
     events | jq -e 'map(select(.eventType | contains("RETRY"))) | length >= 1' >/dev/null
     ;;
   dead-letter)
@@ -93,7 +94,7 @@ case "$MODE" in
     DEAD_ID=$(printf '%s' "$DEAD" | jq -er '.[0].id')
     configure_mock payments.charge SUCCESS 0 0
     api POST "/dead-letter-steps/$DEAD_ID/replay" '{}' >/dev/null
-    wait_for_status COMPLETED
+    wait_for_status SUCCEEDED
     ;;
   recovery)
     configure_mock payments.charge DELAY 0 15000
@@ -106,7 +107,7 @@ case "$MODE" in
     docker compose kill worker >/dev/null
     configure_mock payments.charge SUCCESS 0 0
     docker compose up -d worker >/dev/null
-    wait_for_status COMPLETED
+    wait_for_status SUCCEEDED
     ;;
   *) echo "Usage: $0 {success|retry|dead-letter|recovery}" >&2; exit 2;;
 esac

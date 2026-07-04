@@ -16,6 +16,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -33,6 +35,8 @@ public class RedisWorkflowWorker {
     private final Duration pendingMinimumIdle;
     private final String workerName = "redis-worker-" + UUID.randomUUID();
     private final AtomicBoolean polling = new AtomicBoolean();
+    private final AtomicBoolean queueFailureLogged = new AtomicBoolean();
+    private final AtomicBoolean stopping = new AtomicBoolean();
     private final LeaseRenewalService leaseRenewal;
     private final WorkerRegistryService registry;
 
@@ -57,12 +61,23 @@ public class RedisWorkflowWorker {
 
     @Scheduled(fixedDelayString = "${taskforge.queue.worker-loop-delay-ms:25}")
     public void scheduledPoll() {
+        if (stopping.get()) return;
         if (!polling.compareAndSet(false, true)) return;
         try {
             processOne();
+            queueFailureLogged.set(false);
+        } catch (RuntimeException exception) {
+            if (!stopping.get() && queueFailureLogged.compareAndSet(false, true)) {
+                log.warn("Redis worker polling is temporarily unavailable; polling will continue", exception);
+            }
         } finally {
             polling.set(false);
         }
+    }
+
+    @EventListener(ContextClosedEvent.class)
+    public void stopPolling() {
+        stopping.set(true);
     }
 
     public boolean processOne() {
