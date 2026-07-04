@@ -60,4 +60,23 @@ public class WorkflowRun {
     public Instant getStartedAt() { return startedAt; }
     public Instant getCompletedAt() { return completedAt; }
     public Instant getCreatedAt() { return createdAt; }
+
+    public void markSucceeded(JsonNode output, Instant now) {
+        status = WorkflowRunStatus.SUCCEEDED;
+        outputJson = output;
+        completedAt = now;
+        updatedAt = now;
+    }
+
+    public void markFailed(Instant now) {
+        status = WorkflowRunStatus.FAILED;
+        completedAt = now;
+        updatedAt = now;
+    }
+
+    public void cancel(Instant now) {
+        status = WorkflowRunStatus.CANCELLED;
+        completedAt = now;
+        updatedAt = now;
+    }
 }

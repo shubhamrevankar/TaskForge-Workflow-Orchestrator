@@ -69,4 +69,39 @@ public class StepRun {
     public Instant getStartedAt() { return startedAt; }
     public Instant getCompletedAt() { return completedAt; }
     public Instant getCreatedAt() { return createdAt; }
+    public UUID getLeaseToken() { return leaseToken; }
+
+    public boolean canComplete(UUID token) {
+        return status == StepRunStatus.RUNNING && leaseToken != null && leaseToken.equals(token);
+    }
+
+    public void markSucceeded(JsonNode output, Instant now) {
+        status = StepRunStatus.SUCCEEDED;
+        outputJson = output;
+        errorMessage = null;
+        completedAt = now;
+        updatedAt = now;
+        clearLease();
+    }
+
+    public void markFailed(String error, Instant now) {
+        status = StepRunStatus.FAILED;
+        errorMessage = error;
+        completedAt = now;
+        updatedAt = now;
+        clearLease();
+    }
+
+    public void cancel(Instant now) {
+        status = StepRunStatus.CANCELLED;
+        completedAt = now;
+        updatedAt = now;
+        clearLease();
+    }
+
+    private void clearLease() {
+        leasedBy = null;
+        leaseToken = null;
+        leaseExpiresAt = null;
+    }
 }

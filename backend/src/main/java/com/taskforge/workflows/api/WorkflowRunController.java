@@ -6,6 +6,7 @@ import com.taskforge.workflows.api.dto.WorkflowEventResponse;
 import com.taskforge.workflows.api.dto.WorkflowRunResponse;
 import com.taskforge.workflows.domain.WorkflowRun;
 import com.taskforge.workflows.service.WorkflowExecutionService;
+import com.taskforge.workflows.service.WorkflowCancellationService;
 import com.taskforge.workflows.service.WorkflowQueryService;
 import java.util.List;
 import java.util.UUID;
@@ -28,12 +29,15 @@ public class WorkflowRunController {
     private final WorkflowExecutionService executionService;
     private final WorkflowQueryService queryService;
     private final ProjectAuthorizationService authorization;
+    private final WorkflowCancellationService cancellationService;
 
     public WorkflowRunController(WorkflowExecutionService executionService,
-            WorkflowQueryService queryService, ProjectAuthorizationService authorization) {
+            WorkflowQueryService queryService, ProjectAuthorizationService authorization,
+            WorkflowCancellationService cancellationService) {
         this.executionService = executionService;
         this.queryService = queryService;
         this.authorization = authorization;
+        this.cancellationService = cancellationService;
     }
 
     @PostMapping("/projects/{projectId}/workflows/{workflowKey}/runs")
@@ -66,5 +70,13 @@ public class WorkflowRunController {
         WorkflowRun run = queryService.requireRun(runId);
         authorization.requireProject(authentication, run.getProjectId());
         return queryService.events(runId);
+    }
+
+    @PostMapping("/workflow-runs/{runId}/cancel")
+    public WorkflowRunResponse cancel(@PathVariable UUID runId, Authentication authentication) {
+        WorkflowRun run = queryService.requireRun(runId);
+        authorization.requireProject(authentication, run.getProjectId());
+        cancellationService.cancel(runId);
+        return queryService.get(runId);
     }
 }

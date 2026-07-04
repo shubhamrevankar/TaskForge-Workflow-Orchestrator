@@ -1,0 +1,49 @@
+package com.taskforge.workers;
+
+import com.taskforge.execution.PreparedStep;
+import com.taskforge.execution.StepCompletionService;
+import com.taskforge.execution.StepExecutionPreparationService;
+import com.taskforge.execution.StepExecutionResult;
+import com.taskforge.execution.StepExecutorRegistry;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnProperty(name = "taskforge.postgres-worker.enabled", havingValue = "true")
+public class PostgresWorkflowWorker {
+    private final StepRunDao dao;
+    private final StepExecutionPreparationService preparation;
+    private final StepExecutorRegistry executors;
+    private final StepCompletionService completion;
+    private final Duration leaseDuration;
+    private final String workerName = "postgres-worker-" + UUID.randomUUID();
+
+    public PostgresWorkflowWorker(StepRunDao dao, StepExecutionPreparationService preparation,
+            StepExecutorRegistry executors, StepCompletionService completion,
+            @Value("${taskforge.execution.lease-seconds:120}") long leaseSeconds) {
+        this.dao = dao;
+        this.preparation = preparation;
+        this.executors = executors;
+        this.completion = completion;
+        this.leaseDuration = Duration.ofSeconds(leaseSeconds);
+    }
+
+    @Scheduled(fixedDelayString = "${taskforge.postgres-worker.poll-delay-ms:1000}")
+    public void poll() { pollOnce(); }
+
+    public boolean pollOnce() {
+        Optional<StepRunDao.Lease> lease = dao.tryLeaseNext(workerName, leaseDuration);
+        if (lease.isEmpty()) return false;
+        Optional<PreparedStep> prepared = preparation.prepare(lease.get().stepRunId(), lease.get().leaseToken());
+        if (prepared.isEmpty()) return true;
+        PreparedStep step = prepared.get();
+        StepExecutionResult result = executors.get(step.stepType()).execute(step.context());
+        completion.complete(step, result);
+        return true;
+    }
+}

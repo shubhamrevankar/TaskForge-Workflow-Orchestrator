@@ -34,3 +34,10 @@ logging:
   pattern:
     level: "%5p [correlationId:%X{correlationId:-}]"
 
+taskforge:
+  postgres-worker:
+    enabled: ${TASKFORGE_POSTGRES_WORKER_ENABLED:false}
+    poll-delay-ms: ${TASKFORGE_POSTGRES_WORKER_POLL_DELAY_MS:1000}
+  execution:
+    lease-seconds: ${TASKFORGE_EXECUTION_LEASE_SECONDS:120}
+    max-response-bytes: ${TASKFORGE_HTTP_MAX_RESPONSE_BYTES:1048576}
