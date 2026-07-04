@@ -8,6 +8,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.taskforge.TestcontainersConfiguration;
 import java.util.UUID;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,6 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.taskforge.workflows.service.WorkflowExecutionService;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -27,6 +32,7 @@ class WorkflowDefinitionApiIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private WorkflowExecutionService executionService;
 
     @Test
     void createsProjectAuthenticatesAndPersistsWorkflowAtomically() throws Exception {
@@ -97,6 +103,51 @@ class WorkflowDefinitionApiIntegrationTest {
         mockMvc.perform(get("/api/v1/projects/{projectId}/workflows", bootstrap.projectId())
                         .header("Authorization", "Bearer " + issuedKey))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void triggersOneDurableRunForConcurrentIdempotentRequests() throws Exception {
+        Bootstrap bootstrap = createProject("runs_" + UUID.randomUUID().toString().substring(0, 8));
+        mockMvc.perform(post("/api/v1/projects/{projectId}/workflows", bootstrap.projectId())
+                        .header("Authorization", "Bearer " + bootstrap.apiKey())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validWorkflowJson("orders")))
+                .andExpect(status().isCreated());
+
+        JsonNode input = objectMapper.readTree("{\"orderId\":\"ORD-1001\"}");
+        try (var executor = Executors.newFixedThreadPool(6)) {
+            List<Callable<UUID>> calls = java.util.stream.IntStream.range(0, 12)
+                    .mapToObj(index -> (Callable<UUID>) () -> executionService
+                            .trigger(bootstrap.projectId(), "orders", "order-1001", input)
+                            .getId())
+                    .toList();
+            Set<UUID> ids = executor.invokeAll(calls).stream()
+                    .map(future -> {
+                        try { return future.get(); }
+                        catch (Exception exception) { throw new AssertionError(exception); }
+                    })
+                    .collect(java.util.stream.Collectors.toSet());
+            assertThat(ids).hasSize(1);
+            UUID runId = ids.iterator().next();
+
+            mockMvc.perform(get("/api/v1/workflow-runs/{runId}", runId)
+                            .header("Authorization", "Bearer " + bootstrap.apiKey()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("RUNNING"))
+                    .andExpect(jsonPath("$.steps.length()").value(1))
+                    .andExpect(jsonPath("$.steps[0].status").value("QUEUED"));
+            mockMvc.perform(get("/api/v1/workflow-runs/{runId}/events", runId)
+                            .header("Authorization", "Bearer " + bootstrap.apiKey()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(2))
+                    .andExpect(jsonPath("$[0].eventType").value("WORKFLOW_STARTED"))
+                    .andExpect(jsonPath("$[1].eventType").value("STEP_QUEUED"));
+
+            Integer runCount = jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM workflow_runs WHERE project_id = ? AND idempotency_key = ?",
+                    Integer.class, bootstrap.projectId(), "order-1001");
+            assertThat(runCount).isEqualTo(1);
+        }
     }
 
     private Bootstrap createProject(String key) throws Exception {
