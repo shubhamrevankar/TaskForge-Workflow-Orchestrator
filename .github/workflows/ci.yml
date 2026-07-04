@@ -22,7 +22,7 @@ jobs:
         with: { distribution: temurin, java-version: "21", cache: gradle }
       - uses: gradle/actions/wrapper-validation@v5
       - run: ./gradlew clean check --no-daemon
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: failure()
         with: { name: backend-test-results, path: backend/build/reports/tests }
 
@@ -86,7 +86,7 @@ jobs:
       - name: Capture container evidence
         if: always()
         run: docker compose logs --no-color > compose.log
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: e2e-evidence
