@@ -15,6 +15,7 @@ import java.time.Instant;
 
 public interface StepRunRepository extends JpaRepository<StepRun, UUID> {
     List<StepRun> findAllByWorkflowRunIdOrderByCreatedAtAsc(UUID workflowRunId);
+    List<StepRun> findAllByWorkflowRunIdAndStepKey(UUID workflowRunId, String stepKey);
     List<StepRun> findAllByWorkflowRunIdAndStatusIn(UUID workflowRunId, Collection<StepRunStatus> statuses);
 
     @Query(value = """

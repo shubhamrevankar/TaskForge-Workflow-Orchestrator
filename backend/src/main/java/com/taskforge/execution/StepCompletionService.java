@@ -20,6 +20,7 @@ import com.taskforge.workflows.domain.enums.BackoffType;
 import com.taskforge.workflows.domain.value.RetryPolicy;
 import com.taskforge.workflows.service.RetryPolicyService;
 import com.taskforge.observability.MetricsService;
+import com.taskforge.workflows.service.DagActivationService;
 
 @Service
 public class StepCompletionService {
@@ -32,11 +33,12 @@ public class StepCompletionService {
     private final RetryPolicyService retryPolicyService;
     private final DeadLetterService deadLetterService;
     private final MetricsService metrics;
+    private final DagActivationService dagActivation;
 
     public StepCompletionService(StepRunRepository stepRepository, WorkflowRunRepository runRepository,
             StepDefinitionRepository definitionRepository, WorkflowEventRepository eventRepository, Clock clock,
             OutboxService outboxService, RetryPolicyService retryPolicyService,
-            DeadLetterService deadLetterService, MetricsService metrics) {
+            DeadLetterService deadLetterService, MetricsService metrics, DagActivationService dagActivation) {
         this.stepRepository = stepRepository;
         this.runRepository = runRepository;
         this.definitionRepository = definitionRepository;
@@ -46,6 +48,7 @@ public class StepCompletionService {
         this.retryPolicyService = retryPolicyService;
         this.deadLetterService = deadLetterService;
         this.metrics = metrics;
+        this.dagActivation = dagActivation;
     }
 
     @Transactional
@@ -112,23 +115,15 @@ public class StepCompletionService {
         eventRepository.save(WorkflowEvent.create(run.getId(), step.getId(), "STEP_SUCCEEDED",
                 "Step " + step.getStepKey() + " succeeded", null, now));
         metrics.stepSucceeded(step.getStartedAt(), now);
-        if (definition.getNextStepKey() == null) {
+        DagActivationService.ActivationResult activation = dagActivation.activate(run.getId(),
+                run.getWorkflowVersionId(), definition.getStepKey(), result.output(), now);
+        if (activation.workflowComplete()) {
             run.markSucceeded(result.output(), now);
             eventRepository.save(WorkflowEvent.create(run.getId(), null, "WORKFLOW_SUCCEEDED",
                     "Workflow succeeded", null, now));
             metrics.workflowSucceeded();
             return true;
         }
-
-        WorkflowStepDefinition next = definitionRepository
-                .findByWorkflowVersionIdAndStepKey(run.getWorkflowVersionId(), definition.getNextStepKey())
-                .orElseThrow();
-        int maxAttempts = next.getRetryPolicyJson().get("maxAttempts").intValue();
-        StepRun nextRun = stepRepository.save(StepRun.queue(
-                run.getId(), next.getId(), next.getStepKey(), maxAttempts, result.output(), now));
-        eventRepository.save(WorkflowEvent.create(run.getId(), nextRun.getId(), "STEP_QUEUED",
-                "Step " + nextRun.getStepKey() + " queued", null, now));
-        outboxService.enqueueStep(new TaskMessage(nextRun.getId(), run.getId()));
         return true;
     }
 
