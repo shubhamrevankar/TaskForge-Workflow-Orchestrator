@@ -1,0 +1,3 @@
+# ADR 0006: OIDC and permission RBAC
+
+API keys remain compatible project service accounts and receive the project permission set. When an issuer is configured, TaskForge also validates JWT signature/issuer/expiry using Spring Security's resource server and rotating JWKS support. Tokens must include `project_ids` and named `permissions`; absent claims deny by default. Browser clients use authorization code with PKCE at the identity provider and never send client secrets. Organization memberships persist roles, while permissions—not role names—guard actions. Audience validation is mandatory in production issuer configuration. Security/admin activity is append-only in `security_audit_events`; deployments must define retention and SIEM export.

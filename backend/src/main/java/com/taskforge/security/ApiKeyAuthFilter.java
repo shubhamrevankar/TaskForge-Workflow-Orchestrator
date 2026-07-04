@@ -30,8 +30,12 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
             try {
                 ApiKey key = apiKeyService.authenticate(authorization.substring(PREFIX.length()));
                 ProjectPrincipal principal = new ProjectPrincipal(key.getProjectId(), key.getId());
+                var authorities = new java.util.ArrayList<SimpleGrantedAuthority>();
+                authorities.add(new SimpleGrantedAuthority("ROLE_PROJECT"));
+                java.util.Arrays.stream(Permission.values()).map(Permission::authority)
+                        .map(SimpleGrantedAuthority::new).forEach(authorities::add);
                 SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-                        principal, null, List.of(new SimpleGrantedAuthority("ROLE_PROJECT"))));
+                        principal, null, authorities));
             } catch (RuntimeException ignored) {
                 SecurityContextHolder.clearContext();
             }
