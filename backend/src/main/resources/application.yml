@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: taskforge-backend
+  datasource:
+    url: ${TASKFORGE_DATABASE_URL:jdbc:postgresql://localhost:5432/taskforge}
+    username: ${TASKFORGE_DATABASE_USERNAME:taskforge}
+    password: ${TASKFORGE_DATABASE_PASSWORD:taskforge}
+    hikari:
+      maximum-pool-size: ${TASKFORGE_DATABASE_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  pattern:
+    level: "%5p [correlationId:%X{correlationId:-}]"
+
