@@ -1,0 +1,41 @@
+# macOS and editors
+.DS_Store
+.idea/
+.vscode/
+*.iml
+*.swp
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Java / Gradle
+.gradle/
+**/build/
+out/
+*.class
+
+# JavaScript / Next.js
+**/node_modules/
+**/.next/
+**/dist/
+**/coverage/
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Test and runtime artifacts
+test-results/
+playwright-report/
+blob-report/
+*.log
+*.pid
+
+# Containers and generated data
+.docker/
+data/
+
