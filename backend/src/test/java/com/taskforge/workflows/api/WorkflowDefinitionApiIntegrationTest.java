@@ -2,8 +2,10 @@ package com.taskforge.workflows.api;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.taskforge.TestcontainersConfiguration;
@@ -151,7 +153,20 @@ class WorkflowDefinitionApiIntegrationTest {
                     "SELECT count(*) FROM outbox_messages WHERE payload_json ->> 'workflowRunId' = ?",
                     Integer.class, runId.toString());
             assertThat(outboxCount).isEqualTo(1);
+            mockMvc.perform(get("/api/v1/projects/{projectId}/dashboard/metrics", bootstrap.projectId())
+                            .header("Authorization", "Bearer " + bootstrap.apiKey()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.activeWorkflows").value(1));
         }
+    }
+
+    @Test
+    void allowsConfiguredDashboardOriginPreflight() throws Exception {
+        mockMvc.perform(options("/api/v1/projects")
+                        .header("Origin", "http://localhost:3000")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
     }
 
     private Bootstrap createProject(String key) throws Exception {

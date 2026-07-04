@@ -20,3 +20,6 @@ export type WorkflowEvent = {
 };
 export type PageResponse<T> = { items: T[]; page: number; size: number; totalElements: number; totalPages: number };
 export type ApiProblem = { code?: string; message?: string; violations?: { field: string; message: string }[] };
+export type Worker = { id: string; name: string; status: string; lastHeartbeatAt: string; heartbeatAgeSeconds: number; stale: boolean; currentStepRunId?: string };
+export type DeadLetter = { id: string; workflowRunId: string; stepRunId: string; reason: string; lastError?: string; replayed: boolean; replayStepRunId?: string; createdAt: string; replayedAt?: string };
+export type DashboardMetrics = { activeWorkflows: number; successfulWorkflows: number; failedWorkflows: number; retryCount: number; deadLetterCount: number; averageRunDurationSeconds: number; activeWorkers: number; staleWorkers: number; pendingOutboxMessages: number };
