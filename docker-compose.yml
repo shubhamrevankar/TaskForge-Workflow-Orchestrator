@@ -36,6 +36,7 @@ services:
       retries: 30
 
   backend:
+    image: taskforge-backend:local
     build: ./backend
     environment:
       TASKFORGE_DATABASE_URL: jdbc:postgresql://postgres:5432/taskforge
@@ -43,7 +44,7 @@ services:
       TASKFORGE_DATABASE_PASSWORD: taskforge
       TASKFORGE_REDIS_HOST: redis
       TASKFORGE_REDIS_PORT: 6379
-      TASKFORGE_REDIS_WORKER_ENABLED: "true"
+      TASKFORGE_REDIS_WORKER_ENABLED: "false"
       TASKFORGE_OUTBOX_PUBLISHER_ENABLED: "true"
       TASKFORGE_RETRY_SCHEDULER_ENABLED: "true"
       TASKFORGE_RECOVERY_SCHEDULER_ENABLED: "true"
@@ -59,6 +60,28 @@ services:
       - "8080:8080"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  worker:
+    image: taskforge-backend:local
+    environment:
+      SERVER_PORT: 8082
+      TASKFORGE_DATABASE_URL: jdbc:postgresql://postgres:5432/taskforge
+      TASKFORGE_DATABASE_USERNAME: taskforge
+      TASKFORGE_DATABASE_PASSWORD: taskforge
+      TASKFORGE_REDIS_HOST: redis
+      TASKFORGE_REDIS_PORT: 6379
+      TASKFORGE_REDIS_WORKER_ENABLED: "true"
+      TASKFORGE_OUTBOX_PUBLISHER_ENABLED: "false"
+      TASKFORGE_RETRY_SCHEDULER_ENABLED: "false"
+      TASKFORGE_RECOVERY_SCHEDULER_ENABLED: "false"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8082/actuator/health/readiness"]
       interval: 5s
       timeout: 3s
       retries: 30
