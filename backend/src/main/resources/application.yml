@@ -71,3 +71,6 @@ taskforge:
   retention:
     cleanup-enabled: ${TASKFORGE_RETENTION_CLEANUP_ENABLED:false}
     published-outbox-days: ${TASKFORGE_OUTBOX_RETENTION_DAYS:7}
+  schedules:
+    scheduler-enabled: ${TASKFORGE_SCHEDULES_ENABLED:false}
+    batch-size: ${TASKFORGE_SCHEDULES_BATCH_SIZE:50}
