@@ -66,4 +66,13 @@ public class StepRunDao {
     }
 
     public record Lease(UUID stepRunId, UUID leaseToken) {}
+
+    public boolean renewLease(UUID stepRunId, UUID leaseToken, String workerName, Duration duration) {
+        int updated = jdbcTemplate.update("""
+                UPDATE step_runs
+                SET lease_expires_at = now() + make_interval(secs => ?), updated_at = now()
+                WHERE id = ? AND status = 'RUNNING' AND lease_token = ? AND leased_by = ?
+                """, Math.toIntExact(duration.toSeconds()), stepRunId, leaseToken, workerName);
+        return updated == 1;
+    }
 }

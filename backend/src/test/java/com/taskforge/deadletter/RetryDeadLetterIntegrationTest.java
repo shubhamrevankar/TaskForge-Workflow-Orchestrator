@@ -14,6 +14,7 @@ import com.taskforge.execution.StepExecutorRegistry;
 import com.taskforge.scheduler.RetryScheduleService;
 import com.taskforge.workers.PostgresWorkflowWorker;
 import com.taskforge.workers.StepRunDao;
+import com.taskforge.workers.LeaseRenewalService;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -43,6 +44,7 @@ class RetryDeadLetterIntegrationTest {
     @Autowired private StepExecutorRegistry executors;
     @Autowired private StepCompletionService completion;
     @Autowired private RetryScheduleService retryScheduleService;
+    @Autowired private LeaseRenewalService leaseRenewal;
 
     private HttpServer server;
     private final AtomicInteger calls = new AtomicInteger();
@@ -114,7 +116,8 @@ class RetryDeadLetterIntegrationTest {
     }
 
     private void poll() throws InterruptedException {
-        PostgresWorkflowWorker worker = new PostgresWorkflowWorker(dao, preparation, executors, completion, 120);
+        PostgresWorkflowWorker worker = new PostgresWorkflowWorker(
+                dao, preparation, executors, completion, leaseRenewal, 120);
         for (int attempt = 0; attempt < 50; attempt++) {
             if (worker.pollOnce()) return;
             Thread.sleep(10);

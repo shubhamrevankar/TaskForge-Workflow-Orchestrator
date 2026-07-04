@@ -57,3 +57,7 @@ taskforge:
   retry:
     scheduler-enabled: ${TASKFORGE_RETRY_SCHEDULER_ENABLED:false}
     batch-size: ${TASKFORGE_RETRY_BATCH_SIZE:50}
+  recovery:
+    scheduler-enabled: ${TASKFORGE_RECOVERY_SCHEDULER_ENABLED:false}
+    batch-size: ${TASKFORGE_RECOVERY_BATCH_SIZE:50}
+    reconciliation-batch-size: ${TASKFORGE_RECONCILIATION_BATCH_SIZE:50}

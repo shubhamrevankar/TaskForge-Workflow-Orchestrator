@@ -52,6 +52,8 @@ class RedisWorkerIntegrationTest {
     @Autowired private StepExecutionPreparationService preparation;
     @Autowired private StepExecutorRegistry executors;
     @Autowired private StepCompletionService completion;
+    @Autowired private LeaseRenewalService leaseRenewal;
+    @Autowired private WorkerRegistryService workerRegistry;
 
     private HttpServer server;
     private final AtomicInteger calls = new AtomicInteger();
@@ -85,7 +87,8 @@ class RedisWorkerIntegrationTest {
         Thread.sleep(20);
 
         RedisWorkflowWorker worker = new RedisWorkflowWorker(
-                queue, dao, preparation, executors, completion, 120, 10, 1);
+                queue, dao, preparation, executors, completion, leaseRenewal, workerRegistry,
+                120, 10, 1);
         assertThat(worker.processOne()).isTrue();
         assertThat(worker.processOne()).isTrue();
         assertThat(calls).hasValue(1);

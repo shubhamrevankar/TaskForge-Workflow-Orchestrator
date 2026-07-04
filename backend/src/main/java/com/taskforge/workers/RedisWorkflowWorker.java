@@ -33,10 +33,13 @@ public class RedisWorkflowWorker {
     private final Duration pendingMinimumIdle;
     private final String workerName = "redis-worker-" + UUID.randomUUID();
     private final AtomicBoolean polling = new AtomicBoolean();
+    private final LeaseRenewalService leaseRenewal;
+    private final WorkerRegistryService registry;
 
     public RedisWorkflowWorker(TaskQueue queue, StepRunDao dao,
             StepExecutionPreparationService preparation, StepExecutorRegistry executors,
             StepCompletionService completion,
+            LeaseRenewalService leaseRenewal, WorkerRegistryService registry,
             @Value("${taskforge.execution.lease-seconds:120}") long leaseSeconds,
             @Value("${taskforge.queue.poll-timeout-ms:1000}") long pollTimeoutMs,
             @Value("${taskforge.queue.pending-min-idle-ms:30000}") long pendingMinIdleMs) {
@@ -45,6 +48,8 @@ public class RedisWorkflowWorker {
         this.preparation = preparation;
         this.executors = executors;
         this.completion = completion;
+        this.leaseRenewal = leaseRenewal;
+        this.registry = registry;
         this.leaseDuration = Duration.ofSeconds(leaseSeconds);
         this.pollTimeout = Duration.ofMillis(pollTimeoutMs);
         this.pendingMinimumIdle = Duration.ofMillis(pendingMinIdleMs);
@@ -61,6 +66,7 @@ public class RedisWorkflowWorker {
     }
 
     public boolean processOne() {
+        registry.heartbeat(workerName, null);
         ReceivedTaskMessage received;
         try {
             Optional<ReceivedTaskMessage> candidate = queue.claimStale(workerName, pendingMinimumIdle);
@@ -87,8 +93,16 @@ public class RedisWorkflowWorker {
                 return true;
             }
             PreparedStep step = prepared.get();
-            StepExecutionResult result = executors.get(step.stepType()).execute(step.context());
-            completion.complete(step, result);
+            registry.heartbeat(workerName, step.stepRunId());
+            LeaseRenewalService.Renewal renewal = leaseRenewal.begin(
+                    step.stepRunId(), step.leaseToken(), workerName, leaseDuration);
+            try {
+                StepExecutionResult result = executors.get(step.stepType()).execute(step.context());
+                completion.complete(step, result);
+            } finally {
+                renewal.close();
+                registry.heartbeat(workerName, null);
+            }
             queue.acknowledge(received.messageId());
             return true;
         } catch (RuntimeException exception) {

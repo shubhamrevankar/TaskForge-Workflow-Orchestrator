@@ -107,7 +107,10 @@ public class StepRun {
         availableAt = now.minusSeconds(1);
         nextRetryAt = null;
         updatedAt = now;
+        clearLease();
     }
+
+    public void markRecovered(Instant now) { markQueued(now); }
 
     public void markDeadLettered(String error, Instant now) {
         status = StepRunStatus.DEAD_LETTERED;

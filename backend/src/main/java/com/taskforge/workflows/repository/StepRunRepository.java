@@ -22,4 +22,13 @@ public interface StepRunRepository extends JpaRepository<StepRun, UUID> {
             LIMIT :limit
             """, nativeQuery = true)
     List<StepRun> lockDueRetries(@Param("now") Instant now, @Param("limit") int limit);
+
+    @Query(value = """
+            SELECT * FROM step_runs
+            WHERE status = 'RUNNING' AND lease_expires_at <= :now
+            ORDER BY lease_expires_at, id
+            FOR UPDATE SKIP LOCKED
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<StepRun> lockExpiredLeases(@Param("now") Instant now, @Param("limit") int limit);
 }

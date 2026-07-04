@@ -10,6 +10,7 @@ import com.sun.net.httpserver.HttpServer;
 import com.taskforge.TestcontainersConfiguration;
 import com.taskforge.workers.PostgresWorkflowWorker;
 import com.taskforge.workers.StepRunDao;
+import com.taskforge.workers.LeaseRenewalService;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -39,6 +40,7 @@ class SequentialExecutionIntegrationTest {
     @Autowired private StepExecutorRegistry executors;
     @Autowired private StepCompletionService completion;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private LeaseRenewalService leaseRenewal;
 
     private HttpServer server;
 
@@ -110,7 +112,7 @@ class SequentialExecutionIntegrationTest {
     }
 
     private PostgresWorkflowWorker worker() {
-        return new PostgresWorkflowWorker(stepRunDao, preparation, executors, completion, 120);
+        return new PostgresWorkflowWorker(stepRunDao, preparation, executors, completion, leaseRenewal, 120);
     }
 
     private void assertPolls(PostgresWorkflowWorker worker) throws InterruptedException {
